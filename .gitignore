@@ -1,0 +1,28 @@
+# Python 字节码与缓存
+__pycache__/
+*.py[cod]
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 虚拟环境
+.venv/
+venv/
+env/
+
+# 构建产物（build.ps1 输出到 dist/）
+dist/
+build/
+*.spec
+
+# 日志与临时文件
+*.log
+*.tmp
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
