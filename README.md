@@ -29,13 +29,13 @@
 
 
 
-| 概览（浅色）                               | 电压偏移                                           |
-| ------------------------------------ | ---------------------------------------------- |
-| ![概览](docs/screenshots/overview.png) | ![电压偏移](docs/screenshots/voltage.png)          |
-| **功耗与散热**                            | **OC Mailbox 高级功能**                            |
-| ![功耗与散热](docs/screenshots/power.png) | ![OC Mailbox](docs/screenshots/oc-mailbox.png) |
-| **设置：OSD 悬浮监控 / 个性化**                | **深色主题**                                       |
-| ![设置](docs/screenshots/settings.png) | ![深色主题](docs/screenshots/dark.png)             |
+| 概览（浅色） | 电压偏移 |
+| :---: | :---: |
+| <img src="docs/screenshots/overview.png" width="480" alt="概览" /> | <img src="docs/screenshots/voltage.png" width="480" alt="电压偏移" /> |
+| **功耗与散热** | **OC Mailbox 高级功能** |
+| <img src="docs/screenshots/power.png" width="480" alt="功耗与散热" /> | <img src="docs/screenshots/oc-mailbox.png" width="480" alt="OC Mailbox" /> |
+| **设置：OSD 悬浮监控 / 个性化** | **深色主题** |
+| <img src="docs/screenshots/settings.png" width="480" alt="设置" /> | <img src="docs/screenshots/dark.png" width="480" alt="深色主题" /> |
 
 
 ## 功能一览
