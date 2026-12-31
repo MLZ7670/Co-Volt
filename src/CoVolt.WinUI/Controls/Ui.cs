@@ -535,9 +535,6 @@ public static class Ui
                     suppressAnchorUntil = now + TimeSpan.FromMilliseconds(150).Ticks;
                     try { sv.ChangeView(null, back, null, disableAnimation: true); } catch { }
                 }
-                // 正常拦截与内容高度变化不写日志；只记录未能匹配的真实异常回跳，便于诊断
-                else
-                    CoVolt.Core.Interop.AppLog.Write($"scrollJUMP {lastY:F0}->{y:F0} back={stableOffset:F0} dt={(now - lastT) / 10000}ms sh={sv.ScrollableHeight:F0} input={lastInput} focus={lastFocus} biv={lastBiv}");
             }
             if (now >= suppressAnchorUntil) stableOffset = y;
             lastY = y; lastSh = sv.ScrollableHeight; lastT = now;

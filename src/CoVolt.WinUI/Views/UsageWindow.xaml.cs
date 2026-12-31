@@ -19,10 +19,14 @@ namespace CoVolt.WinUI.Views;
 public sealed partial class UsageWindow : Window
 {
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
     private static readonly HashSet<UsageWindow> OpenWindows = new();
     private readonly WindowMessageHook _hook;
     private readonly bool _micaSupported;
+    private ThemeMicaBackdrop? _micaBackdrop;
+    private bool _backdropReady;
+    private bool _closing;
 
     public FrameworkElement RootElement => Root;
 
@@ -33,7 +37,7 @@ public sealed partial class UsageWindow : Window
         {
             // 随包完整说明文档放在 resources\ 下；英文模式优先读取英文版本
             string[] candidates = Loc.IsEnglish
-                ? new[] { "使用说明_en.txt", "resources\\使用说明_en.txt", "resources\\使用说明.txt" }
+                ? new[] { "UserGuide.txt", "resources\\UserGuide.txt", "resources\\使用说明.txt" }
                 : new[] { "使用说明.txt", "resources\\使用说明.txt" };
             foreach (var rel in candidates)
             {
@@ -107,6 +111,9 @@ public sealed partial class UsageWindow : Window
     public UsageWindow()
     {
         InitializeComponent();
+        // 立即锁定应用内深浅主题并铺不透明底色，避免窗口创建首帧露出浅色底
+        Root.RequestedTheme = ThemeService.ElementTheme;
+        Root.Background = ThemeService.Brush("WindowSolidBrush");
         Title = Loc.Tr("使用说明");
         TitleText.Text = Loc.Tr("Co-Volt 使用说明");
         HeaderTitle.Text = Loc.Tr("Co-Volt 使用说明");
@@ -118,7 +125,11 @@ public sealed partial class UsageWindow : Window
         try
         {
             _micaSupported = MicaController.IsSupported();
-            if (_micaSupported) SystemBackdrop = new MicaBackdrop();
+            if (_micaSupported)
+            {
+                _micaBackdrop = new ThemeMicaBackdrop { Theme = ThemeService.ElementTheme };
+                SystemBackdrop = _micaBackdrop;
+            }
         }
         catch { _micaSupported = false; }
         try { AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "resources", "CoVolt.ico")); } catch { }
@@ -132,7 +143,7 @@ public sealed partial class UsageWindow : Window
             if (e.Key == VirtualKey.Escape || e.Key == VirtualKey.Enter)
             {
                 e.Handled = true;
-                Close();
+                CloseSafely();
             }
         }), handledEventsToo: true);
 
@@ -150,7 +161,7 @@ public sealed partial class UsageWindow : Window
         }
         catch { }
         WindowMessageHook.ApplyWin11Chrome(this);
-        _hook = new WindowMessageHook(this, null, 640, 480);
+        _hook = new WindowMessageHook(this, null, 640, 480, OnInterceptMessage);
 
         ThemeService.Changed += OnThemeChanged;
         Closed += (_, _) =>
@@ -160,10 +171,41 @@ public sealed partial class UsageWindow : Window
             try { _hook.Dispose(); } catch { }
         };
         OpenWindows.Add(this);
+        // 标题栏 X / Alt+F4 等关闭路径同样先恢复不透明底，避免 Mica 拆除瞬间露出浅色白帧
+        AppWindow.Closing += (_, _) => PrepareForClose();
         ApplyTheme();
+        // Mica 合成就绪后再切透明，让首帧始终是不透明深色/浅色底
+        Root.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_closing) return;
+            _backdropReady = true;
+            ApplyTheme();
+        });
     }
 
-    private void OnOkClick(object sender, RoutedEventArgs e) => Close();
+    /// <summary>首次 WM_CLOSE 拦下并同步隐藏 HWND，跳过 WinUI 关闭淡出时的浅色闪帧，下一帧再真正 Close()。</summary>
+    private bool OnInterceptMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg != 0x0010 || _closing) return false; // WM_CLOSE
+        PrepareForClose(hWnd);
+        DispatcherQueue.TryEnqueue(() => { try { Close(); } catch { } });
+        return true;
+    }
+
+    private void PrepareForClose(IntPtr? hWnd = null)
+    {
+        if (_closing) return;
+        _closing = true;
+        try { ShowWindow(hWnd ?? WinRT.Interop.WindowNative.GetWindowHandle(this), 0 /* SW_HIDE */); } catch { }
+    }
+
+    private void CloseSafely()
+    {
+        PrepareForClose();
+        DispatcherQueue.TryEnqueue(() => { try { Close(); } catch { } });
+    }
+
+    private void OnOkClick(object sender, RoutedEventArgs e) => CloseSafely();
 
     private void OnThemeChanged()
     {
@@ -174,7 +216,10 @@ public sealed partial class UsageWindow : Window
     private void ApplyTheme()
     {
         Root.RequestedTheme = ThemeService.ElementTheme;
-        Root.Background = _micaSupported ? new SolidColorBrush(Colors.Transparent) : ThemeService.Brush("WindowSolidBrush");
+        Root.Background = (_micaSupported && _backdropReady && !_closing)
+            ? new SolidColorBrush(Colors.Transparent)
+            : ThemeService.Brush("WindowSolidBrush");
+        try { if (_micaBackdrop is not null) _micaBackdrop.Theme = ThemeService.ElementTheme; } catch { }
         AppTitleBar.Background = new SolidColorBrush(Colors.Transparent);
         TitleText.Foreground = ThemeService.Brush("TextPrimaryBrush");
         IconBadge.Background = ThemeService.Brush("AccentSubtleBrush");

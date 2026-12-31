@@ -133,7 +133,7 @@ if ($Publish -or $PublishDev) {
         $rel = $f.FullName.Substring($srcTree.Length).TrimStart('\')
         Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $dstTree $rel) -Force
     }
-    foreach ($doc in @("使用说明.txt", "使用说明_en.txt")) {
+    foreach ($doc in @("使用说明.txt", "UserGuide.txt")) {
         $p = Join-Path $srcTree "CoVolt.WinUI\Assets\resources\$doc"
         if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination $srcStage -Force }
     }

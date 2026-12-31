@@ -305,7 +305,7 @@ internal sealed class InstallForm : Form
         _desktop.Checked = true;
         _startMenu.Text = "在开始菜单创建快捷方式";
         _startMenu.Checked = true;
-        _pawnio.Text = "安装PawnIO（PawnIO通道必备驱动，如果已安装或想稍后安装可不选）";
+        _pawnio.Text = "安装PawnIO（PawnIO通道必备驱动，安装后位于 resources\\pawnio\\ 已安装或想稍后安装可不选）";
         _launch.Text = "安装完成后启动 Co-Volt";
         _launch.Checked = true;
         foreach (var c in new[] { _desktop, _startMenu, _pawnio, _launch })

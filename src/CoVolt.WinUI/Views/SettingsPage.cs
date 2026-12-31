@@ -1088,18 +1088,18 @@ public sealed class SettingsPage : PageBase
         "  支持：FIVR 6 域电压偏移读写、PL1/PL2/Tau、PL4、P/E 核倍频、环形总线倍频与最小/最大、环形总线降档、IccMax、V/F 点、\n" +
         "        C1E / SpeedStep / PROCHOT 偏移 / 时钟调制、HWP（EPP、最小/最大、锁频）、每核频率/温度/负载、封装功耗与温度、限制原因、\n" +
         "        微码读取（MSR 0x8B）、AVX 倍频偏移与电压保护带、TVB/eTVB/RSR、核显 / 核显非切片 / 环形总线最大倍频、VccIN 电压覆写、\n" +
-        "        TVB 温度表、P/E 核分核倍频、P/E 核分核降压与电压覆写、内存 SPD / DDR5 XMP\n" +
+        "        TVB 温度表、P/E 核分核倍频、P/E 核分核降压与电压覆写\n" +
         "  限制：驱动常驻；Win11 开启“内存完整性（内核隔离）”时可能加载失败，也可能与第三方安全软件冲突\n" +
         "· PawnIO（需自行安装官方驱动；不随包分发安装器）\n" +
-        "  支持：上面除“微码读取”和部分寄存器以外的全部功能；微码读不到时自动回退到注册表查询\n" +
+        "  支持：上面除“微码读取”、内存 SPD / DDR5 XMP 和部分寄存器以外的全部功能；微码读不到时自动回退到注册表查询\n" +
         "  限制：不提供端口 I/O 与物理内存读写（这两项由可选组件 InpOutX64 提供）；部分模块版本拒绝访问倍频（0x1AD/0x650/0x620）、\n" +
         "        HWP（0x770~0x774）与限制原因（0x64F），此时对应项会标注不可用；每次调用延迟高于 WinRing0\n" +
         "  优点：驱动由第三方签名，兼容安全启动与内存完整性；实际可用性取决于系统安全策略与第三方安全软件配置\n" +
-        "· iocbios2 独立通道（12–14 代酷睿已实测）：随包附带驱动三件套与仅驱动安装脚本，已有 iocbios2 内核服务时直接启动复用、\n" +
-        "  不覆盖原驱动；干净机器首次使用自动注册 iocbios2 内核服务（仅驱动，不安装原厂调校程序）；\n" +
-        "  与 WinRing0 / PawnIO 互斥、不自动回退，需要管理员权限；可访问寄存器范围以 iocbios2 实际放行为准；请勿对外分发相关 Intel 驱动文件\n" +
+        "· iocbios2 独立通道（理论 8–14 代酷睿）：随包附带驱动三件套与仅驱动安装脚本，已有 iocbios2 内核服务时直接启动复用、\n" +
+        "  不覆盖原驱动；未注册的干净机器首次使用自动注册 iocbios2 内核服务（仅驱动，不安装原厂调校程序）；\n" +
+        "  与 WinRing0 / PawnIO 互斥，需要管理员权限；可访问寄存器范围以 iocbios2 实际放行为准；内存 SPD / DDR5 XMP 仅此通道支持；请勿对外分发相关 Intel 驱动文件\n" +
         "· 实验性功能：IPF 独立通道（Ultra 200S/HX 含 Plus 适用，未做兼容性实测）：随包附带 IPF 运行库与官方驱动包，\n" +
-        "  已有 ipfsvc / ipf_cpu 服务时直接启动复用；干净机器首次使用自动仅安装 IPF 驱动并注册服务；不参与自动模式，需在设置页手动选择并重启生效；\n" +
+        "  已有 ipfsvc / ipf_cpu 服务时直接启动复用；干净机器首次使用自动仅安装 IPF 驱动并注册服务；需在设置页手动选择并重启生效；\n" +
         "  仅支持 IPF 公开的节点功能（PL1/PL2 功耗墙、IccMax 核心 / 核显、整包 OC Mailbox 命令、电压 / V/F、倍频与环形总线单值上限节点），\n" +
         "  不支持 PL4、环形总线降档、SPD/XMP、分核直写与裸 MSR，BIOS 未开放 OCMB 或平台不匹配时不可用；请勿对外分发相关 Intel 文件\n" +
         "· InpOutX64（可选）：仅用于 MMIO 功耗墙（0xFEDC0000+0x59A0）、实测外频 BCLK（0xFEDC0000+0x5F60）、端口 I/O 与物理内存读写\n\n" +
@@ -1132,18 +1132,18 @@ public sealed class SettingsPage : PageBase
         "  Supports: FIVR 6-domain voltage offset read/write, PL1/PL2/Tau, PL4, P/E-core ratios, Ring ratio and min/max, Ring Down Bin, IccMax, V/F points,\n" +
         "        C1E / SpeedStep / PROCHOT offset / clock modulation, HWP (EPP, min/max, ratio lock), per-core frequency/temperature/load, package power and temperature, limit reasons,\n" +
         "        microcode read (MSR 0x8B), AVX ratio offsets and voltage guardband, TVB/eTVB/RSR, GT / GT Unslice / Ring max ratios, VccIN voltage override,\n" +
-        "        TVB temperature table, P/E per-core ratios, P/E per-core undervolt and voltage override, memory SPD / DDR5 XMP\n" +
+        "        TVB temperature table, P/E per-core ratios, P/E per-core undervolt and voltage override\n" +
         "  Limits: driver stays resident; may fail to load when Windows 11 \"Memory Integrity (Core Isolation)\" is enabled, and may conflict with third-party security software\n" +
         "· PawnIO (install the official driver yourself; no installer is bundled)\n" +
-        "  Supports: everything above except microcode read and some registers; falls back to a registry lookup when microcode is unavailable\n" +
+        "  Supports: everything above except microcode read, memory SPD / DDR5 XMP and some registers; falls back to a registry lookup when microcode is unavailable\n" +
         "  Limits: no port I/O or physical memory access (both provided by the optional InpOutX64 component); some module versions deny ratio registers (0x1AD/0x650/0x620),\n" +
         "        HWP (0x770~0x774) and limit reasons (0x64F), and affected items are marked unavailable; each call is slower than WinRing0\n" +
         "  Advantage: third-party signed driver, compatible with Secure Boot / Memory Integrity; actual availability depends on system security policy and third-party security software configuration\n" +
-        "· iocbios2 standalone backend (tested on 12th-14th gen Core): this package bundles the three driver files and a driver-only install script; an existing iocbios2 kernel service is started and reused without overwriting the driver;\n" +
-        "  on a clean machine the iocbios2 kernel service is registered automatically on first use (driver only, no vendor tuning app installed);\n" +
-        "  mutually exclusive with WinRing0 / PawnIO, no automatic fallback, requires administrator rights; accessible registers depend on what iocbios2 allows; do not redistribute these Intel driver files\n" +
+        "· iocbios2 standalone backend (theoretically 8th-14th gen Core): this package bundles the three driver files and a driver-only install script; an existing iocbios2 kernel service is started and reused without overwriting the driver;\n" +
+        "  on an unregistered clean machine the iocbios2 kernel service is registered automatically on first use (driver only, no vendor tuning app installed);\n" +
+        "  mutually exclusive with WinRing0 / PawnIO, requires administrator rights; accessible registers depend on what iocbios2 allows; memory SPD / DDR5 XMP is supported only by this backend; do not redistribute these Intel driver files\n" +
         "· Experimental feature: IPF standalone backend (Ultra 200S/HX incl. Plus; compatibility untested): this package bundles the IPF runtime and official driver package;\n" +
-        "  an existing ipfsvc / ipf_cpu service is started and reused; on a clean machine only the IPF driver is installed and the service registered on first use; it does not participate in Auto mode and must be selected manually in Settings, then restart to take effect;\n" +
+        "  an existing ipfsvc / ipf_cpu service is started and reused; on a clean machine only the IPF driver is installed and the service registered on first use; it must be selected manually in Settings, then restart to take effect;\n" +
         "  only IPF-exposed nodes are supported (PL1/PL2 power limits, IccMax core / GT, package-level OC Mailbox commands, voltage / V/F, single-value upper-limit ratio and Ring nodes);\n" +
         "  PL4, Ring Down Bin, SPD/XMP, per-core direct writes and raw MSR items are unsupported; unavailable when BIOS does not expose OCMB or the platform does not match; do not redistribute these Intel files\n" +
         "· InpOutX64 (optional): only for MMIO power limit (0xFEDC0000+0x59A0), measured BCLK (0xFEDC0000+0x5F60), port I/O and physical memory access\n\n" +

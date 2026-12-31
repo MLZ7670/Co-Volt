@@ -30,6 +30,7 @@ public sealed class WindowMessageHook : IDisposable
 
     private readonly IntPtr _hwnd;
     private readonly Action<IntPtr, uint, IntPtr, IntPtr>? _onMessage;
+    private readonly Func<IntPtr, uint, IntPtr, IntPtr, bool>? _onMessageHandled;
     private readonly SUBCLASSPROC _proc;
     private readonly UIntPtr _id;
     private readonly int _minWidthDip;
@@ -38,11 +39,13 @@ public sealed class WindowMessageHook : IDisposable
 
     private static long _nextId = 0x60;
 
-    /// <summary>给窗口安装消息子类；minWidthDip/minHeightDip 大于 0 时限制最小尺寸。</summary>
-    public WindowMessageHook(Window window, Action<IntPtr, uint, IntPtr, IntPtr>? onMessage = null, int minWidthDip = 0, int minHeightDip = 0)
+    /// <summary>给窗口安装消息子类；minWidthDip/minHeightDip 大于 0 时限制最小尺寸；onMessageHandled 返回 true 时吞掉该消息。</summary>
+    public WindowMessageHook(Window window, Action<IntPtr, uint, IntPtr, IntPtr>? onMessage = null, int minWidthDip = 0, int minHeightDip = 0,
+        Func<IntPtr, uint, IntPtr, IntPtr, bool>? onMessageHandled = null)
     {
         _hwnd = WindowNative.GetWindowHandle(window);
         _onMessage = onMessage;
+        _onMessageHandled = onMessageHandled;
         _minWidthDip = minWidthDip;
         _minHeightDip = minHeightDip;
         _proc = WndProc;
@@ -52,6 +55,7 @@ public sealed class WindowMessageHook : IDisposable
 
     private IntPtr WndProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData)
     {
+        try { if (_onMessageHandled is not null && _onMessageHandled(hWnd, uMsg, wParam, lParam)) return IntPtr.Zero; } catch { }
         if (uMsg == WM_GETMINMAXINFO && (_minWidthDip > 0 || _minHeightDip > 0) && lParam != IntPtr.Zero)
         {
             double scale = 1.0;
