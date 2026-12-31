@@ -1,20 +1,11 @@
-# Python 字节码与缓存
-__pycache__/
-*.py[cod]
-*.so
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# 虚拟环境
-.venv/
-venv/
-env/
-
-# 构建产物（build.ps1 输出到 dist/）
+# Visual Studio / .NET 构建输出
+bin/
+obj/
 dist/
-build/
-*.spec
+source/
+.vs/
+*.user
+*.suo
 
 # 日志与临时文件
 *.log

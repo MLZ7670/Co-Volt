@@ -1,0 +1,127 @@
+using System.IO.Pipes;
+using System.Text;
+
+namespace CoVolt.Core.Interop;
+
+/// <summary>单实例校验：互斥量原子判定 + 命名管道转发指令（Python 版 QLocalServer 等价实现）。</summary>
+public sealed class SingleInstance : IDisposable
+{
+    public const string AppId = "CoVolt.MSR.Panel";
+    public const string PipeName = "CoVolt.MSR.Panel.Instance";
+    public const string MutexName = @"Local\CoVolt.MSR.Panel.Instance";
+    public static readonly string[] Commands = { "show", "apply-unload", "ping" };
+
+    private Mutex? _mutex;
+    private CancellationTokenSource? _cts;
+    private Task? _listenTask;
+
+    public event Action<string>? CommandReceived;
+
+    public bool Acquire()
+    {
+        try
+        {
+            _mutex = new Mutex(initiallyOwned: false, MutexName, out bool createdNew);
+            if (!createdNew)
+            {
+                _mutex.Dispose();
+                _mutex = null;
+                return false;
+            }
+            return true;
+        }
+        catch { return true; }
+    }
+
+    public void Release()
+    {
+        try { _mutex?.Dispose(); } catch { }
+        _mutex = null;
+    }
+
+    public bool Send(string command, int timeoutMs = 500)
+    {
+        try
+        {
+            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.Asynchronous);
+            client.Connect(timeoutMs);
+            byte[] payload = Encoding.UTF8.GetBytes(command);
+            client.Write(payload, 0, payload.Length);
+            client.Flush();
+            return true;
+        }
+        catch { return false; }
+    }
+
+    public bool Listen()
+    {
+        try
+        {
+            _cts = new CancellationTokenSource();
+            _listenTask = Task.Run(() => ListenLoop(_cts.Token));
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private async Task ListenLoop(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                using var server = new NamedPipeServerStream(PipeName, PipeDirection.In, 4,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
+                using var reader = new StreamReader(server, Encoding.UTF8);
+                string data = (await reader.ReadToEndAsync(ct).ConfigureAwait(false)).Trim();
+                if (Commands.Contains(data)) CommandReceived?.Invoke(data);
+            }
+            catch (OperationCanceledException) { break; }
+            catch { Thread.Sleep(100); }
+        }
+    }
+
+    public void Dispose()
+    {
+        try { _cts?.Cancel(); } catch { }
+        Release();
+    }
+}
+
+/// <summary>启动日志：logs\Co-Volt-startup.log，每次启动清空并写入本次启动的后台运行记录。</summary>
+public static class AppLog
+{
+    private static readonly object Gate = new();
+    private static string _path = "";
+
+    public static void Init(string baseDir)
+    {
+        string logsDir = CoVolt.Core.AppPaths.LogsDir;
+        // 旧版根目录若有启动日志，迁移到 logs\ 后由本次启动重新初始化
+        try
+        {
+            string legacy = Path.Combine(baseDir, "Co-Volt-startup.log");
+            if (File.Exists(legacy)) File.Delete(legacy);
+        }
+        catch { }
+        _path = Path.Combine(logsDir, "Co-Volt-startup.log");
+        try
+        {
+            File.WriteAllText(_path,
+                $"===== Co-Volt 本次启动 {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} =====\n",
+                Encoding.UTF8);
+        }
+        catch { }
+    }
+
+    public static void Write(string text)
+    {
+        if (_path.Length == 0) return;
+        lock (Gate)
+        {
+            try { File.AppendAllText(_path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {text}\n", Encoding.UTF8); }
+            catch { }
+        }
+    }
+}

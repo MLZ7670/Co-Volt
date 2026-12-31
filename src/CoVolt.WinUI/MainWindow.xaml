@@ -1,0 +1,122 @@
+﻿<Window
+    x:Class="CoVolt.WinUI.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives"
+    mc:Ignorable="d">
+
+    <Grid x:Name="Root" Background="Transparent">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 自定义标题栏（Win11 拖拽区域；右侧留给系统最小化/最大化/关闭按钮） -->
+        <Grid x:Name="TitleBar" Grid.Row="0" Canvas.ZIndex="2" Background="{x:Null}" Padding="0,0,150,0" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <!-- 仅最窄模式（展开按钮抬到标题栏）时平滑加宽，给软件名称让路；正常宽度贴最左 14 DIP -->
+            <Border x:Name="TitleSpacer" Width="14" />
+            <!-- 仅此区域参与系统标题栏拖拽/双击最大化；右侧按钮区排除在外 -->
+            <StackPanel x:Name="TitleBarDragRegion" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Image x:Name="TitleIcon" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" />
+                <TextBlock x:Name="TitleText" Text="Co-Volt 调校面板" FontSize="12"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <!-- 右上角独立小按钮：点击展开 / 再点收起 MSR 通道 + InpOutX64 状态。
+                 自绘 Popup + 对称 Storyboard：从按钮右上角展开（缩放 0.88 + 上移 6），关闭时缩回按钮处。 -->
+            <Grid x:Name="DriverStatusHost" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="DriverStatusButton" Content="驱动状态" FontSize="11.5"
+                        Padding="8,3" MinHeight="24" VerticalAlignment="Center" HorizontalAlignment="Right"
+                        CornerRadius="4" ManipulationMode="None" Click="OnDriverStatusClick" />
+                <primitives:Popup x:Name="DriverStatusPopup" IsLightDismissEnabled="False"
+                                  LightDismissOverlayMode="Off" ShouldConstrainToRootBounds="False">
+                    <!-- 固定尺寸承载层：Popup 合成表面不随内层卡片缩放而改变，避免逐帧重算边界导致撕裂/抖动 -->
+                    <Grid x:Name="DriverStatusSurface" Width="260" Height="74">
+                        <Border x:Name="DriverStatusPanel" Width="260" CornerRadius="8" BorderThickness="1"
+                                Background="Transparent" Padding="0"
+                                HorizontalAlignment="Right" VerticalAlignment="Top">
+                            <Grid x:Name="DriverStatusRows">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="36" />
+                                    <RowDefinition Height="1" />
+                                    <RowDefinition Height="36" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="DriverStatusMsr" Margin="16,0" FontSize="13"
+                                           VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                <Border x:Name="DriverStatusDivider" Grid.Row="1" Height="1" />
+                                <TextBlock x:Name="DriverStatusIo" Grid.Row="2" Margin="16,0" FontSize="13"
+                                           VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                <TextBlock x:Name="DriverStatusIoDetail" Grid.Row="3" Margin="16,0,16,10"
+                                           FontSize="11.5" TextWrapping="Wrap" Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </primitives:Popup>
+            </Grid>
+        </Grid>
+
+        <!-- WinUI 3 原生 NavigationView：自动在展开 / 紧凑 / 最小三种模式间响应窗口宽度 -->
+        <NavigationView x:Name="Nav" Grid.Row="1" Canvas.ZIndex="0"
+                        PaneDisplayMode="Auto"
+                        IsPaneOpen="True"
+                        IsBackButtonVisible="Collapsed"
+                        IsSettingsVisible="False"
+                        IsPaneToggleButtonVisible="True"
+                        OpenPaneLength="212"
+                        CompactPaneLength="48"
+                        Background="Transparent"
+                        SelectionChanged="OnNavSelectionChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="概览" Tag="0">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE80F;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="CPU 监测" Tag="1">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9CA;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="电压偏移" Tag="2">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE945;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="功耗与散热" Tag="3">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D9;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="V/F 曲线" Tag="4">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D2;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="OC Mailbox" Tag="5">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE7F4;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="设备信息" Tag="6">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE946;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="硬件访问" Tag="7">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE90F;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="术语表" Tag="9">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE82D;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="设置" Tag="8">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE713;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <!-- 方案 A：页面宿主由 NavigationView.Content 原生承载，展开动画留在合成层，不做逐帧布局同步 -->
+            <ContentControl x:Name="PageHost" Background="Transparent"
+                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <ContentControl.ContentTransitions>
+                    <TransitionCollection>
+                        <EntranceThemeTransition FromVerticalOffset="40" IsStaggeringEnabled="False" />
+                    </TransitionCollection>
+                </ContentControl.ContentTransitions>
+            </ContentControl>
+        </NavigationView>
+
+    </Grid>
+</Window>

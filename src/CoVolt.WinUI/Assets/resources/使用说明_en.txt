@@ -1,0 +1,439 @@
+====================================================================
+          Co-Volt Processor Tuning Panel - User Guide
+====================================================================
+
+[Package contents]
+Co-Volt.exe      Main program (portable, framework-dependent; requires .NET 10 Desktop Runtime x64)
+*.dll / *.winmd / ...  .NET and Windows App SDK runtime files - keep next to the exe, do not delete
+resources\             Drivers, runtimes, icons, licenses and bundled guides - keep next to the exe
+  WinRing0x64.sys      Bundled Co-Volt WinRing0 driver
+  WinRing0.LICENSE.txt WinRing0 license text
+  InpOutx64.dll        Optional InpOutX64 component (bundled, not loaded by default)
+  InpOut.LICENSE.txt   InpOutX64 license text
+  pawnio.dll           PawnIO user-mode module (the PawnIO kernel driver must be installed separately)
+  IntelMSR.bin         PawnIO IntelMSR module data
+  iocbios2\            The three iocbios2 driver files and a driver-only install script
+  ipf\runtime\         IPF runtime (ClientApi.dll / XtuProvider.dll / msvcp110.dll / msvcr110.dll)
+  ipf\driver\          Official IPF driver package (ipf_cpu.inf / cat / sys, etc.)
+  ipf\Install-Driver.ps1  IPF driver-only install script
+  CoVolt.ico / .png    Application icons
+  background.png       Built-in background image
+  logos\               Brand icons
+  Chinese / English user guide files (bundled in resources\)
+Files generated next to the exe after first launch:
+Co-Volt.ini            Main configuration file (default profile)
+Co-Volt-startup.log    Startup log (check when troubleshooting startup)
+Co-Volt-log-YYYYMMDD.csv  Optional CSV log (enabled in Settings)
+profiles\              Multiple tuning profiles (created when you save a profile)
+The package contains no personal configuration. resources\iocbios2 and
+resources\ipf bundle the drivers and runtime required by iocbios2 and IPF solely so this machine can
+register the driver services automatically. Do not redistribute the bundled Intel proprietary files.
+The IPF standalone backend is an experimental feature.
+
+1. Quick start (for a new machine)
+1. Extract the whole folder to any local directory (a simple path such as D:\Co-Volt is recommended).
+   Do not run directly inside the archive; the exe must stay next to all runtime files and resources\.
+2. Install .NET 10 Desktop Runtime (x64); the Windows App SDK runtime is bundled.
+   If .NET 10 is missing, startup shows a prompt; search for ".NET 10 Desktop Runtime x64" on the
+   Microsoft website, download and install it.
+3. Double-click Co-Volt.exe and choose "Yes" when Windows asks for UAC elevation
+   (the program requires administrator rights).
+4. On first launch a risk notice appears first; click "Agree and continue", then this user guide opens.
+   After reading it click "I understand" to enter the main window. The risk notice is mandatory on the
+   first launch and afterwards controlled by "Show risk notice at startup" in Settings; this guide is
+   shown automatically only once and can be reopened at any time from "Settings → User Guide".
+5. If the CPU model, temperature, power and frequency are displayed, the driver is ready for tuning.
+   The default Auto mode tries WinRing0 → PawnIO → iocbios2 in order; most tuning works without any
+   extra installation. The IPF standalone backend is not part of Auto mode and must be selected
+   manually on Ultra 200S/HX platforms.
+6. If "driver not connected / driver unavailable" appears:
+   a) If Windows 11 Memory Integrity (Core Isolation) is enabled, WinRing0 may be blocked:
+      obtain and install the official PawnIO driver from the PawnIO project yourself
+      (this program does not bundle the installer);
+   b) after installation open Settings → MSR backend, select "PawnIO" and click "Restart to apply";
+   c) alternatively select "iocbios2 standalone backend (bundled driver, automatic kernel service
+      registration)": an existing iocbios2 kernel service is reused; on a clean machine the bundled
+      driver only registers the kernel service, without installing any vendor tuning application and
+      without overwriting an existing driver;
+   d) on Ultra 200S/HX you may try "Experimental feature: IPF standalone backend" (bundled runtime and
+      driver, compatibility untested); select it manually in Settings and restart to apply;
+   e) the Hardware Access page shows the current backend, driver service state and error messages.
+
+2. What is this
+Co-Volt is a Windows tool for Intel processor MSR tuning (voltage offsets, power limits, ratios,
+HWP/EPP, IccMax, V/F points, OC Mailbox per-core ratios and per-core undervolt, etc.) with live
+monitoring of power, temperature, frequency, voltage and per-core load.
+This is the official Co-Volt release v2.0.0 (C# / .NET 10): portable and ready after extraction, with a Windows 11 style
+interface, Light / Dark / Follow system themes, accent color following Windows or custom, Chinese /
+English UI switching and tray residency.
+
+3. Requirements and supported CPUs
+- Windows 10 (1809 or later) / Windows 11 64-bit
+- .NET 10 Desktop Runtime (x64) is required; Windows App SDK runtime files are bundled with the program;
+  Python / Qt / Visual C++ runtimes are not required, and no network connection is needed
+- Administrator rights are required (UAC appears on launch; choose "Yes")
+- Supported Intel processors:
+  · Core i3/i5/i7/i9: 1st gen Nehalem to 14th gen Raptor Lake Refresh
+  · Core Ultra (Meteor / Arrow / Lunar Lake) and the renamed Core 3/5/7 from 13th gen onward
+  · HEDT / workstation: X series, Xeon E3/E5/E7, Xeon E-2xxx, W-2xxx/3xxx, D-1xxx/2xxx,
+    Scalable (Bronze / Silver / Gold / Platinum)
+  · Entry platforms: Pentium / Celeron (incl. Gold G and N series), Atom, Core 2
+- Limitations: 1st-3rd gen have no FIVR voltage offsets; 1st-3rd gen plus Core 2/Atom have no
+  limit-reason registers; Core 2 / Atom / NetBurst (Pentium 4 / D) only show basic information and
+  cannot change voltage, power limits or ratios
+- AMD platforms hide all tuning features automatically
+- Standalone backends: iocbios2 applies to 12th-14th gen Core; IPF applies only to Ultra 200S/HX
+  (incl. Plus), and IPF is an experimental feature with untested compatibility
+
+4. Driver backends
+- Default backend (WinRing0): on first run the driver is extracted to
+  C:\ProgramData\Co-Volt\driver\CoVoltWinRing0.sys and the kernel service CoVoltWinRing0 is created
+  for MSR access. Platform compatibility is good and reads are fastest; Microsoft lists this driver
+  as a vulnerable driver.
+- Alternate backend (PawnIO): install the driver with the official PawnIO installer, then select
+  "PawnIO" under Settings → MSR backend and click "Restart to apply". Use it when Windows 11 blocks
+  the old driver or when better system compatibility is needed. This program only bundles pawnio.dll
+  and IntelMSR.bin; the PawnIO kernel driver is installed by the official installer.
+- Standalone backend (iocbios2): select "iocbios2 standalone backend (bundled driver, automatic kernel
+  service registration)" in Settings. This program bundles iocbios2.sys, xtucomponent.cat,
+  xtucomponent.inf and a driver-only install script under resources\iocbios2: an existing iocbios2 kernel
+  service is started and reused without overwriting the existing driver; on a clean machine the
+  iocbios2 kernel service is registered automatically on first use, no vendor tuning application
+  is installed and no extra user-mode service is created. The device name is \\.\IOCBIOS2 and the
+  service name is discovered automatically from the driver file path. This backend is mutually
+  exclusive with WinRing0 / PawnIO with no automatic fallback, requires administrator rights, and
+  accessible registers depend on what iocbios2 actually allows. Do not redistribute these Intel
+  driver files.
+- Experimental feature: IPF standalone backend (Ultra 200S/HX incl. Plus; compatibility untested).
+  Select "Experimental feature: IPF standalone backend (Ultra 200S/HX, compatibility untested;
+  bundled IPF runtime and driver)" in Settings. This program bundles the IPF runtime
+  (ClientApi.dll / XtuProvider.dll / msvcp110.dll / msvcr110.dll), the official driver package
+  (ipf_cpu.inf / cat / sys, etc.) and Install-Driver.ps1 under resources\ipf: existing ipfsvc /
+  ipf_cpu services are started and reused; on a clean machine pnputil installs only the IPF driver
+  and registers/starts the services, without installing any vendor tuning application. If the
+  runtime or services are missing, opening the backend fails with a clear message; this backend is
+  not part of Auto mode and must be selected manually in Settings, then restart to apply. Only nodes
+  exposed by IPF are supported; raw MSR items are greyed out automatically. Actual availability
+  depends on whether the CPU is Ultra 200S/HX (incl. Plus), whether BIOS exposes OCMB, and on the
+  IPF driver/runtime version and motherboard implementation. Do not redistribute these Intel files.
+- Auto mode (default): tries WinRing0 → PawnIO → iocbios2 in order and stops at the first success;
+  if all fail, the Hardware Access page lists the failure reason for each backend.
+- Port I/O and physical memory access are not provided by these MSR backends; they are provided by
+  the optional InpOutX64 component.
+- PawnIO can be uninstalled separately from Windows "Apps & features".
+
+4.1 Features supported by each of the four backends
+
+● Co-Volt WinRing0 (default, most complete feature coverage)
+  Supports: FIVR 6-domain voltage offset read/write, PL1/PL2/Tau, PL4, P/E-core ratios, Ring ratio
+        and min/max, Ring Down Bin, IccMax, V/F points, C1E / SpeedStep / PROCHOT offset, clock
+        modulation, HWP (EPP, min/max, ratio lock), per-core frequency/temperature/load, package
+        power/temperature, limit reasons, microcode read (MSR 0x8B), AVX ratio offsets and voltage
+        guardband, TVB/eTVB/RSR, GT / GT Unslice / Ring max ratios, VccIN voltage override, TVB
+        temperature table, P/E per-core ratios, P/E per-core undervolt and voltage override, memory
+        SPD / DDR5 XMP.
+  Port I/O and physical memory: requires enabling InpOutX64 separately.
+
+● PawnIO (third-party signed, fewest features)
+  Supports: FIVR 6-domain voltage offset read/write, PL1/PL2/Tau, PL4, IccMax, V/F points,
+        C1E / SpeedStep / PROCHOT offset, clock modulation, per-core frequency/temperature/load,
+        package power/temperature, AVX ratio offsets and voltage guardband, TVB/eTVB/RSR,
+        GT / GT Unslice / Ring max ratios, VccIN voltage override, TVB temperature table, P/E
+        per-core ratios, P/E per-core undervolt and voltage override, memory SPD / DDR5 XMP.
+  Restrictions: some module versions deny ratio registers (0x1AD/0x650/0x620), HWP (0x770~0x774)
+        and limit reasons (0x64F); microcode 0x8B is denied by default and falls back to the Update
+        Revision value in the registry when unreadable. Restricted controls are greyed out as a
+        whole, and the limit-reason window on the CPU Monitor page states "PawnIO mode does not
+        support this feature".
+  Port I/O and physical memory: requires enabling InpOutX64 separately.
+
+● iocbios2 standalone backend (tested on 12th-14th gen Core)
+  Supports: voltage offsets, PL1/PL2/PL4, ratios and Ring, IccMax, V/F points, AVX ratio offsets and
+        voltage guardband, TVB/eTVB/RSR, GT / GT Unslice / Ring max ratios, VccIN voltage override,
+        TVB temperature table, P/E per-core ratios, P/E per-core undervolt and voltage override,
+        memory SPD / DDR5 XMP; accessible registers depend on what iocbios2 actually allows.
+  Does not support: port I/O and physical memory; raw MSR items not allowed by iocbios2 are greyed out.
+  Mutually exclusive with WinRing0 / PawnIO, no automatic fallback, requires administrator rights.
+  Note: the package bundles the three driver files and a driver-only install script; an existing
+  iocbios2 kernel service is reused without overwriting the driver; on a clean machine only the
+  iocbios2 kernel service is registered automatically on first use.
+
+● Experimental feature: IPF standalone backend (Ultra 200S/HX incl. Plus; compatibility untested)
+  Supports: PL1/PL2 power limits (via IPF platform nodes rather than MSR 0x610), IccMax core / GT
+        (mapped by the IPF voltage-regulator address convention), package-level OC Mailbox commands
+        (incl. AVX ratio offsets and voltage guardband, TVB/eTVB/RSR, VccIN, etc.), voltage offsets
+        and V/F points (via commands 0x10/0x11); ratios and Ring use IPF single-value upper-limit
+        nodes (writes take the maximum value from the ratio table and read back as a single value).
+  Does not support: PL4, Ring Down Bin, SPD/XMP, per-core direct writes, raw MSR items (0x1AD/0x650/
+        0x620/0x770, etc. are greyed out automatically), port I/O and physical memory.
+  Depends on: IPF kernel services (ipfsvc / ipf_cpu) and the runtime; the package bundles the
+        runtime and official driver package, so first use installs only the driver and registers
+        the services, and existing services are started and reused. Not part of Auto mode; select it
+        manually in Settings and restart to apply.
+  Limits: unavailable when the platform is not Ultra 200S/HX (incl. Plus) or BIOS does not expose
+        OCMB; compatibility is untested and actual availability depends on the driver/runtime version
+        and motherboard. Do not redistribute these Intel files.
+
+  Note: when PawnIO or iocbios2 is restricted, switch "MSR backend" back to Co-Volt WinRing0 in
+  Settings and restart before changing ratios; values already written remain in effect even after
+  the driver is unloaded (they are stored in hardware registers).
+
+4.2 Backend differences (how to choose)
+- WinRing0: nothing to install, good platform compatibility, fastest reads; the driver stays resident
+  in memory, Microsoft lists it as a vulnerable driver, and it may fail to load when Windows 11
+  Memory Integrity (Core Isolation) is enabled or conflict with third-party security software.
+- PawnIO: third-party signed driver, compatible with Secure Boot and Memory Integrity, fewest
+  features; actual availability depends on system security policy and third-party security software
+  configuration. Each read/write call has slightly higher latency (the program retries); microcode
+  falls back to the registry; ratio / HWP registers are restricted in some module versions, see 4.1.
+- iocbios2 standalone backend: shares the same iocbios2 driver with an installed vendor tuning
+  application without installing another copy; suitable for coexistence or cross-checking values.
+  On a clean machine only the bundled driver registers the kernel service, with no vendor tuning
+  application installed; requires administrator rights.
+- Experimental feature: IPF standalone backend: only for Ultra 200S/HX (incl. Plus), compatibility
+  untested; IccMax supports only core / GT (per the IPF voltage-regulator address convention) and the
+  other four domains are hidden automatically; power limits use IPF nodes rather than MSR 0x610;
+  ratios and Ring are single-value upper-limit nodes.
+- None of these MSR backends provides port I/O or physical memory access; those are provided by the
+  optional InpOutX64 component.
+- Every backend loads a kernel driver or uses an existing kernel service and may interact with
+  third-party security software; see section 5.
+
+4.3 OC Mailbox page
+- The navigation bar always shows the "OC Mailbox" page; when the current backend does not support
+  OC Mailbox (MSR 0x150), the page shows "This page's advanced features require OC Mailbox
+  (MSR 0x150). Everything is read-only when the current backend does not support it" and all
+  controls are read-only.
+- Action buttons on every card are placed at the bottom-left: Read buttons use the standard white
+  style and Apply buttons follow the current accent color.
+- Advanced OC Mailbox tuning features:
+  · AVX2 / AVX-512 / TMUL ratio offsets (0..31 bins; 0 means no downclocking) and AVX voltage
+    guardband scale (three decimals, 0.000x~2.000x, default 1.000x);
+  · TVB/eTVB/RSR switches, GT / GT Unslice / Ring max ratios, VccIN voltage override (500..2000 mV);
+  · TVB active-core temperature ratio table: the number of rows is generated dynamically from the
+    physical P-core count (8 P-cores → 8 rows), wrapping automatically in narrow windows; collapsed
+    and hidden by default and not read until you click "Expand" to generate rows and then "Read" at
+    the bottom-left to access 0x24/0x25; values stay 0 until read;
+  · "Performance per-core ratios" and "Efficient per-core ratios" cards (Chinese-titled in the
+    Chinese UI): shown per physical core without hyperthreads, with a button grid and selected-core
+    details; the core count is rendered from the actual topology (e.g. 8P16E shows 8 P-core buttons
+    and 16 E-core buttons in 4 clusters). P-core buttons follow the current accent color, and the
+    top two favored P-cores by factory fused ratio descending get a star; E-cores use one cluster
+    per 4 cores with four fixed cluster colors cycling (olive green / teal / purple / brown). A
+    selected core has a darker fill; proposed values that differ from applied values (ratio, voltage
+    offset, voltage override, mode) are highlighted, and for E-cores the whole cluster highlights in
+    sync with the same borderless style as P-cores (lightened from the cluster fill);
+  · P/E per-core undervolt (voltage offset, -1000..999 mV, 0x10 read / 0x11 write, applied together
+    with "Apply selected P-cores / Apply selected E-cores");
+  · P/E per-core voltage override (bits 8..19 U2.10, 0 = default, 500..2000 mV; non-zero switches to
+    override mode automatically);
+  · Memory SPD / DDR5 XMP (writes recompute CRC16 and are persistent high-risk operations; SPD is
+    not read by default: entering the page and scrolling to the card shows only "SPD: --", and
+    0x89FFE4C0 is accessed only after clicking "Read SPD" at the bottom-left).
+- Active-core ratio tuning has been merged into the "Ratio policy (P/E active-core counts · all-core
+  ratio · Ring)" card on the Power & Thermals page: both P-cores and E-cores are binned by "how many
+  cores are active at the same time" (one bin each for 1..N cores; when N cores run together they
+  all use the N-core bin, and more active cores usually mean a lower ratio), not by core number. The
+  underlying hardware tables are Intel's native ratio tables: MSR 0x1AD/0x1AE for P-cores and MSR
+  0x650/0x651 for E-cores, identical across backends. Both cards provide an "all-core ratio" input
+  and button to unify all bins; the OC Mailbox page no longer duplicates this bin card.
+- Every feature uses the command path of the currently selected backend, and the command path is
+  shown at the bottom of the corresponding card; switching navigation pages automatically reads the
+  current values of that page (Overview / CPU Monitor / Voltage Offsets / Power & Thermals / V/F
+  Curve / OC Mailbox / Hardware Access, etc.). Entering the OC Mailbox page reads the top cards
+  first; the remaining cards are created on demand as you scroll down.
+- Per-core undervolt notice: when per-core undervolt is enabled for P-cores or E-cores, the
+  "Current" column of the corresponding domain (CPU cores / E-cores) on the Voltage page shows only
+  a prominent "Per-core undervolt" label (no mV value), and the target input shows the most
+  aggressive per-core offset. Per-core state is read live core by core inside the per-core voltage
+  enable window on every refresh, so per-core undervolt applied by an external vendor tuning
+  application is displayed too; the original value is restored after reading. If per-core readback
+  only mirrors the package-level offset (per-core undervolt not really enabled), it is not
+  misidentified as per-core undervolt.
+- The per-core undervolt overwrite warning appears only once when you click "Apply offset / Apply and
+  save" (editing an input does not trigger it); if either P-cores or E-cores have per-core undervolt
+  enabled and the target differs from the per-core value, a warning appears; Cancel means no write,
+  no save and no auto-apply.
+- All-core overwrites per-core: when you change and apply the core domain (P-cores) or E-core domain
+  offset on the Voltage page, the same offset is written to every per-core offset so that all-core
+  undervolt truly overwrites previous per-core values; the core button states on the OC Mailbox page
+  refresh as well, and no per-core conflict warning appears afterwards.
+- Per-core undervolt is high risk: excessive negative voltage can cause instability or boot failure;
+  start from -20 to -30 mV and test step by step; E-core undervolt uses the same command as P-cores
+  and only locates cores by E-core logical CPU affinity, so it carries the same risk.
+- These features write the same OC Mailbox register group directly; read and note the original values
+  before changing anything, make small steps and run stability tests.
+
+5. Coexistence with third-party security software, tray and uninstall
+Every MSR backend loads a kernel driver (or uses an existing kernel service) and may interact with
+third-party security software; use it in accordance with system and service-provider rules. This
+software does not provide any ability to bypass security checks.
+To unload the driver manually, click "Apply all and unload driver" in Settings: current settings are
+written to hardware registers first, then the CoVoltWinRing0 service and driver files are removed;
+the values remain active in the registers, and the program exits (the tray icon disappears too).
+Next time Co-Volt starts, the driver is reloaded on demand and readings resume.
+- Tray: closing or minimizing the main window hides it to the tray and pauses polling by default
+  (tray residency or silent start can be disabled in Settings). Left-clicking the tray icon shows
+  the main window; right-clicking opens a native menu with "Show main window", "Apply all and unload
+  driver" and "Exit". Clicking anywhere outside the menu, switching to another window (focus loss)
+  or pressing Esc closes it automatically. Hiding to the tray compresses the working set to reduce
+  memory usage; sampling resumes when shown again.
+- Note: exiting the process does not restore hardware registers to defaults automatically; settings
+  remain active until reboot or power loss.
+- Uninstall steps:
+  1) Optionally click "Apply all and unload driver" in Settings or the tray menu to remove the driver,
+     then exit;
+  2) Delete the whole program folder; if anything remains, remove C:\ProgramData\Co-Volt;
+  3) If autostart was enabled, disable it in Settings or delete the Co-Volt scheduled tasks in Task
+     Scheduler;
+  4) Uninstall a separately installed PawnIO from Windows "Apps & features".
+
+6. Configuration files and multiple profiles
+- Default configuration: Co-Volt.ini (next to the exe, generated on first run)
+- Multiple profiles: profiles\<name>.ini in the program directory; load / save / delete in Settings
+- The package contains no configuration files, so everyone starts from the same defaults
+- The full path of the current configuration is shown in the "Profiles" card in Settings, with a
+  button to open its folder
+- Updating: when updating / switching versions, copy Co-Volt.ini and the profiles\ folder from the
+  old directory next to the new exe; all tuning parameters and profiles are preserved with no need
+  to reconfigure. Legacy backend names in old configurations are mapped automatically to
+  winring0 / pawnio / iocbios2 / ipf; all other parameters stay unchanged.
+
+6.1 Automatic persistence
+- The Power, Voltage, V/F Curve and OC Mailbox pages write their current values to the active
+  configuration when you click "Apply / Apply and save"; Settings toggles, polling interval, MSR
+  backend, UI language, theme, accent color, background and card opacity save as soon as they
+  change, with no need to click a separate "Save settings".
+- "Keep HWP limits continuously (1 s)" is also stored in the configuration file (off by default;
+  once enabled it stays on next launch).
+- When "Apply saved settings at startup" is enabled in Settings, the configuration is written back
+  to hardware in the background on every launch, so there is no need to tune manually each boot.
+
+6.2 Automatic skipping on restricted backends (important)
+- When starting with a restricted backend such as PawnIO, iocbios2 or experimental IPF, reading the
+  configuration skips items the backend cannot write: ratio bins, Ring, E-core ratios, HWP (EPP /
+  limits / ratio lock), C1E / SpeedStep, EPB, PROCHOT offset and TjMax. This avoids showing values
+  that look valid but cannot actually be written to hardware.
+- Saving (Apply and save, or Save settings) skips those items as well, so defaults under a restricted
+  backend never overwrite ratios or HWP parameters tuned under WinRing0; start again under WinRing0
+  to read them back unchanged.
+
+7. Interface and input tips
+- The navigation bar adapts automatically: a full sidebar in wide windows, a compact icon bar when
+  narrower, and minimal mode (hamburger button at top-left) when narrower still. Default window
+  1240×840, minimum 640×560.
+- Page order: Overview, CPU Monitor, Voltage Offsets, Power & Thermals, V/F Curve, OC Mailbox,
+  Device Info, Hardware Access, Glossary, Settings. The "?" at the right of the title bar opens
+  this guide at any time.
+- All numeric inputs use a custom numeric box: the value is centered; click anywhere to focus and
+  type directly; only a narrow spinner strip sits on the right (it does not steal text focus);
+  Enter commits, Esc restores, Up/Down steps; leaving the box or clicking Apply / Read commits
+  automatically and clamps to the allowed range; the clear button is removed so it cannot overlap
+  the spinner arrows.
+- Settings "Display language" offers Follow system / Simplified Chinese / English; "App theme"
+  offers Light / Dark / Follow system and applies immediately while keeping the scroll position;
+  accent color follows Windows or can be customized; after changing the background image or card
+  opacity click "Apply background".
+- After changing options that need a restart (such as the MSR backend), a "Restart to apply" button
+  appears.
+- Dialog bodies wrap automatically; every page and dialog adapts to light / dark themes and the
+  current accent color.
+
+8. FAQ
+1. Windows Security shows "Unknown publisher": More info → Run anyway (the exe is not commercially
+   code-signed).
+2. Antivirus alert: this tool reads and writes MSR through a kernel driver and may be flagged or
+   blocked by security software; judge and handle it according to the official documentation of your
+   security software; disabling antivirus is not recommended.
+3. Startup says the .NET runtime is missing: this is a framework-dependent release; install .NET 10
+   Desktop Runtime (x64) from the Microsoft website and restart. Python and Qt are not needed.
+4. Driver installation / loading fails: first make sure you run as administrator and .NET 10 is
+   installed; if Windows 11 Memory Integrity (Core Isolation) is enabled, switch to PawnIO or to the
+   iocbios2 standalone backend with an installed iocbios2 kernel service; if it still fails, reboot
+   or check Memory Integrity under "Windows Security → Device security". The Hardware Access →
+   driver service status shows the current backend and error messages.
+5. Double-click does nothing / no window: if "Start minimized to tray" is enabled in Settings, the
+   program goes straight to the tray; check the tray icon at the bottom-right of the taskbar (you
+   may need to click ^ to show hidden icons) or double-click Co-Volt.exe again; you can also
+   disable that option in Settings. The program is single-instance: launching it again wakes the
+   running instance.
+6. Some items show "read-only / unlocked": TjMax, Ring Down Bin and similar items are locked by BIOS
+   on some machines; this is normal and the program does not force writes.
+7. Settings do not take effect: confirm that you clicked the corresponding Apply / Apply and save;
+   power limits are the lower of MSR and MMIO; machines with an EC may overwrite MMIO values later;
+   CPU ratios are limited jointly by power, current, temperature and Ring limits — check limit
+   reasons on the CPU Monitor page; some machines need a reboot to apply.
+8. An item is greyed out / unavailable: the current backend may not support it (e.g. PawnIO does not
+   support some ratio / HWP / OC Mailbox registers), or the platform does not support it (e.g.
+   1st-3rd gen have no FIVR voltage offsets, non-12th-14th gen lack some features); when the current
+   backend does not support OC Mailbox (MSR 0x150), the OC Mailbox page is read-only; XMP is available
+   only on supported DDR5 platforms.
+9. How to switch language / theme: Settings → General → Display language; Settings → Personalization
+   → App theme. The page is rebuilt immediately and the background is synchronized, keeping the
+   scroll position and unsaved background input.
+10. How to back up / migrate settings: copy Co-Volt.ini and the profiles\ folder next to the exe;
+    the Profiles card shows the full path of the current configuration and the maintenance area can
+    open its folder with one click.
+11. How to close the tray context menu: click anywhere outside the menu, switch to another window
+    (focus loss) or press Esc; left-clicking the tray icon shows the main window and closes the menu.
+
+9. InpOutX64 and MMIO / BCLK
+- InpOutX64 is an optional component, off by default and independent of the MSR backend; it is used
+  only for:
+  · Power & Thermals → MMIO power limit read / write (MCHBAR 0xFEDC0000 + 0x59A0);
+  · measured BCLK (0xFEDC0000 + 0x5F60);
+  · Hardware Access page → port I/O, physical memory probing and writing.
+- Enabling "Enable InpOutX64" in Settings first shows a warning: InpOutX64 is an unsigned third-party
+  kernel driver and may conflict with third-party security software or Memory Integrity; enable it
+  only when you understand the risk and trust the local environment.
+- When disabling it while features are using it (for example experimental MMIO writing is on), the
+  affected features are listed and confirmation is requested again; confirming the disable also
+  turns off "Experimental: allow MMIO writes" immediately, with no restart needed.
+- MMIO power limit: when InpOutX64 is not enabled, the edit boxes and "Apply MMIO" button are
+  unavailable; enabling "Experimental: allow MMIO writes" first shows a risk warning and asks
+  "MMIO read/write needs the InpOutX64 driver. Open it now?": choosing Cancel in the first risk
+  warning cancels everything; choosing "No, cancel enabling" in the second step also cancels
+  everything and the switch returns to off; only when both steps are accepted and the driver really
+  opens does "Experimental writes enabled" appear and writing become available.
+- This feature writes physical memory directly; a wrong value may destabilize or prevent the system
+  from booting; machines with an EC / BIOS may change the value back later, so it is not guaranteed
+  to stick.
+
+10. Third-party components and licenses
+This official release does not contain the old Python / Qt / PySide6 / PyInstaller components;
+the main bundled or required components are:
+- .NET 10 / Windows App SDK: MIT License, Microsoft Corporation
+- WinRing0x64.sys: Copyright (c) 2007-2008 Noriyuki Miyazaki, BSD-style license;
+  full text in resources\WinRing0.LICENSE.txt
+- InpOutX64 (InpOutx64.dll): Copyright (c) 2003-2015 Phil Gibbons, MIT License;
+  full text in resources\InpOut.LICENSE.txt
+- PawnIO (pawnio.dll + IntelMSR.bin): PawnIO is GPL-2.0 and the IntelMSR module is LGPL-2.1+;
+  this program only bundles the user-mode library and module data, and the PawnIO kernel driver
+  must be installed by the user from official channels
+- iocbios2 / IPF: this program bundles the related Intel drivers and runtime
+  (resources\iocbios2, resources\ipf) only for local automatic driver service registration; those
+  files are governed by Intel's own licenses and must not be redistributed. This program is not
+  affiliated with Intel
+- Microsoft Visual C++ / .NET runtime components belong to Microsoft and are distributed/used under
+  their licenses
+This program is in no way affiliated with Intel or other vendors; all trademarks belong to their respective owners
+
+11. Authors and disclaimer
+- Software-level (MSR / OC Mailbox) tuning carries some risk; change one item at a time and run
+  stability tests.
+- V/F point offsets, IccMax, per-core OC Mailbox ratios, power limits and XMP writes are advanced
+  parameters; mistakes may cause a BSOD, boot failure or data loss, requiring CMOS clear or RMA.
+- XMP writes modify persistent memory SPD storage; confirm the memory model and parameters before
+  writing.
+- Every MSR backend loads a kernel driver and may interact with third-party security software;
+  comply with the relevant software licenses and platform rules yourself.
+- This software only makes software-level changes; any hardware damage, data loss or game/platform
+  rule violation caused by its use is the user's responsibility (provided "as is", without warranty
+  and with limitation of liability); the authors are not liable for any consequences of using this
+  program.
+- This program is non-profit and for research and study only; it follows open licenses such as GPL
+  and must not be used commercially.
+
+Joint development:
+  KuangChangJiFeng | DeepSeek-4.1F-1214 | Tencent Hunyuan-Hy4.1-flash
+  Author contact: QQ 1137079393
