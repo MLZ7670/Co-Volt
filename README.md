@@ -1,10 +1,13 @@
-![Co-Volt](src/CoVolt.WinUI/Assets/resources/CoVolt.png)
+<p align="center">
+  <img src="src/CoVolt.WinUI/Assets/resources/CoVolt.png" width="150" alt="Co-Volt" />
+</p>
 
-
-
-![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D4?logo=windows11\&logoColor=white)
-
-
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D4?logo=windows11&logoColor=white" />
+  <img alt=".NET" src="https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white" />
+  <img alt="Language" src="https://img.shields.io/badge/Language-C%23-239120" />
+  <img alt="Version" src="https://img.shields.io/github/v/release/MLZ7670/Co-Volt?label=version&color=blue" />
+</p>
 
 ***
 
