@@ -1,8 +1,8 @@
 # PyInstaller 版本信息：Co-Volt
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 0, 0, 0),
-    prodvers=(1, 0, 0, 0),
+    filevers=(2, 0, 0, 0),
+    prodvers=(2, 0, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -18,12 +18,12 @@ VSVersionInfo(
           [
             StringStruct('CompanyName', '矿场疾风 / DeepSeek-4.1F-1214 / Tencent Hunyuan Hy'),
             StringStruct('FileDescription', 'Co-Volt - Intel MSR 调校面板'),
-            StringStruct('FileVersion', '1.0.0'),
+            StringStruct('FileVersion', '2.0.0'),
             StringStruct('InternalName', 'Co-Volt'),
             StringStruct('LegalCopyright', '© 矿场疾风 / DeepSeek-4.1F-1214 / Tencent Hunyuan Hy'),
             StringStruct('OriginalFilename', 'Co-Volt.exe'),
             StringStruct('ProductName', 'Co-Volt'),
-            StringStruct('ProductVersion', '1.0.0')
+            StringStruct('ProductVersion', '2.0.0')
           ]
         )
       ]
