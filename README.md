@@ -298,10 +298,6 @@ C#Co-Voltwinui3/
 
 * **联合开发**：DeepSeek-4.1F-1214 · Tencent Hunyuan-Hy4.1-flash
 
-* **旧版（Python + PySide6）**：[MLZ7670/Co-Volt](https://github.com/MLZ7670/Co-Volt)
-
-* OSD 悬浮窗采用与 ThinkBookToolkit 同机制的 WPF / DWM 逐像素透明合成方案
-
 * 问题反馈：欢迎在本仓库 Issues 中提交，并附上版本号、CPU 型号、当前数据通道与 `logs\Co-Volt-startup.log`
 
 * 联系方式：QQ 1137079393
