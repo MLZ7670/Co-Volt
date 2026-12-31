@@ -209,18 +209,18 @@ public static class AppConfig
         {
             string cmd = exePath.Trim();
             if (!cmd.StartsWith('"')) cmd = $"\"{cmd}\"";
-            var (code, output) = Shell.Sc("/Create", "/TN", TaskName, "/TR", $"{cmd} {args}".Trim(),
+            var (code, output) = Shell.Schtasks("/Create", "/TN", TaskName, "/TR", $"{cmd} {args}".Trim(),
                 "/SC", "ONLOGON", "/RL", "HIGHEST", "/F");
             if (code != 0) return (false, output.Length > 0 ? output : $"schtasks 返回 {code}");
             RelaxTaskLimits();
             if (!IsAutostartEnabled()) return (false, "计划任务已创建但查询不到，请检查任务计划程序");
             return (true, "");
         }
-        Shell.Sc("/Delete", "/TN", TaskName, "/F");
+        Shell.Schtasks("/Delete", "/TN", TaskName, "/F");
         return (true, "");
     }
 
-    public static bool IsAutostartEnabled() => Shell.Sc("/Query", "/TN", TaskName).Code == 0;
+    public static bool IsAutostartEnabled() => Shell.Schtasks("/Query", "/TN", TaskName).Code == 0;
 
     private static void RelaxTaskLimits()
     {

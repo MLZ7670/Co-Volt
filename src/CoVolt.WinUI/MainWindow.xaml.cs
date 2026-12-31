@@ -474,6 +474,8 @@ public sealed partial class MainWindow : Window
 
         if (o.RiskNeeded && interactive)
         {
+            // 弹窗关闭后会 Activate 主窗口，绕过 ShowFromTray；若此前延迟建页，必须在此补建，避免空白页
+            if (PageHost.Content is not PageBase) SelectPage(_startPage);
             Activate();
             bool ok = await Dialogs.ShowRiskAsync(this);
             if (!ok)
@@ -486,6 +488,7 @@ public sealed partial class MainWindow : Window
         }
         if (o.FirstRunGuide && interactive)
         {
+            if (PageHost.Content is not PageBase) SelectPage(_startPage);
             Root.IsHitTestVisible = false;
             try { await UsageWindow.ShowFirstRunAsync(); }
             finally
@@ -1094,10 +1097,15 @@ public sealed partial class MainWindow : Window
             _hiddenToTray = false;
             if (AppWindow.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Minimized) p.Restore();
             Activate();
-            // 静默启动到托盘时延迟了页面创建，首次唤出再导航
-            if (_currentIndex < 0)
+            // 静默启动到托盘时延迟了页面创建，唤出时只要内容宿主为空就补建，避免空白窗口
+            if (_currentIndex < 0 || PageHost.Content is not PageBase)
             {
-                try { SelectPage(_startPage); } catch (Exception ex) { AppLog.Write("deferred page error: " + ex.Message); }
+                try
+                {
+                    AppLog.Write($"ShowFromTray: deferred page idx={_startPage} current={_currentIndex} host={PageHost.Content?.GetType().Name ?? "null"}");
+                    SelectPage(_startPage);
+                }
+                catch (Exception ex) { AppLog.Write("deferred page error: " + ex.Message); }
             }
             UpdatePollingState();
             // 置顶闪烁以提示用户窗口已唤出

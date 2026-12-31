@@ -112,7 +112,7 @@ public partial class App : Application
         bool firstRun = !bootCfg.GetBool("UI", "risk_ack", false);
         o.FirstRunRisk = firstRun;
         o.RiskNeeded = interactive && !o.NoRisk && (firstRun || bootCfg.GetBool("UI", "risk_tip", true));
-        o.FirstRunGuide = interactive && !o.NoRisk && !bootCfg.GetBool("UI", "readme_ack", false);
+        o.FirstRunGuide = interactive && !o.NoRisk && bootCfg.GetBool("UI", "show_guide", false);
 
         State = new AppState(o.Profile.Length > 0 ? o.Profile : null);
         AppLog.Write("startup: AppState created");

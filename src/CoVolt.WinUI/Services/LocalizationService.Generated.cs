@@ -278,6 +278,8 @@ public static partial class Loc
         ("静默启动（等同 --minimized）", "Silent start (same as --minimized)"),
         ("启动时显示风险提示", "Show risk notice at startup"),
         ("首次启动始终显示一次", "Always shown once on first launch"),
+        ("启动时显示使用说明", "Show user guide at startup"),
+        ("每次启动 Co-Volt 时自动弹出使用说明窗口", "Automatically open the user guide window on every Co-Volt launch"),
         ("关闭托盘气泡提示", "Disable tray balloon notifications"),
         ("应用 / 保存等操作完成后不再弹出气泡", "No balloons after apply / save operations"),
         ("启用 InpOutX64", "Enable InpOutX64"),

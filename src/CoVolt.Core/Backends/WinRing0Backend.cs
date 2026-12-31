@@ -1,11 +1,12 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using CoVolt.Core.Interop;
 
 namespace CoVolt.Core;
 
-/// <summary>sc.exe / powershell 等外部命令调用的通用封装。</summary>
+/// <summary>sc.exe / schtasks.exe / powershell 等外部命令调用的通用封装。</summary>
 public static class Shell
 {
     static Shell()
@@ -13,10 +14,18 @@ public static class Shell
         try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); } catch { }
     }
 
+    /// <summary>Windows 控制台命令输出使用系统 ANSI 代码页（中文系统为 GBK），非 UTF-8。</summary>
+    private static Encoding ConsoleEncoding()
+    {
+        try { return Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.ANSICodePage); }
+        catch { return Encoding.Default; }
+    }
+
     public static (int Code, string Output) Run(string fileName, string arguments, int timeoutMs = 10000)
     {
         try
         {
+            var enc = ConsoleEncoding();
             var psi = new ProcessStartInfo
             {
                 FileName = fileName,
@@ -25,8 +34,8 @@ public static class Shell
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
+                StandardOutputEncoding = enc,
+                StandardErrorEncoding = enc,
             };
             using var proc = Process.Start(psi);
             if (proc is null) return (-1, "无法启动进程");
@@ -51,6 +60,15 @@ public static class Shell
     {
         var quoted = string.Join(" ", args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
         return Run(System32("sc.exe"), quoted, 10000);
+    }
+
+    /// <summary>计划任务命令 schtasks.exe（/Create /Query /Delete /TN /TR /SC /RL /F）。/TR 内含 exe 路径引号，需转义内层引号。</summary>
+    public static (int Code, string Output) Schtasks(params string[] args)
+    {
+        var quoted = string.Join(" ", args.Select(a => a.Contains(' ')
+            ? "\"" + a.Replace("\"", "\\\"") + "\""
+            : a));
+        return Run(System32("schtasks.exe"), quoted, 10000);
     }
 
     public static (int Code, string Output) PowerShell(string arguments, int timeoutMs = 30000)

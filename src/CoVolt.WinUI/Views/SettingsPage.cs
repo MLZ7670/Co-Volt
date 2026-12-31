@@ -42,7 +42,7 @@ public sealed class SettingsPage : PageBase
     private readonly ComboBox _intervalCombo = new() { MinWidth = 170 };
     private readonly ComboBox _backendCombo = new() { MinWidth = 300 };
     private readonly Button _backendRestartBtn = Ui.Btn("重启以生效", (_, _) => { });
-    private readonly ToggleSwitch _trayCheck = new(), _autoMinCheck = new(), _riskCheck = new(), _noToastCheck = new(),
+    private readonly ToggleSwitch _trayCheck = new(), _autoMinCheck = new(), _riskCheck = new(), _guideCheck = new(), _noToastCheck = new(),
         _inpOutCheck = new(), _logCheck = new(), _autoApplyCheck = new();
     private readonly TextBlock _configPathText = Ui.Muted("自启加载的配置文件路径: --");
 
@@ -216,6 +216,7 @@ public sealed class SettingsPage : PageBase
         body.Children.Add(ToggleRow("关闭窗口时最小化到托盘", "后台常驻；隐藏时暂停轮询以降低占用", _trayCheck, () => { SaveToggles(); }));
         body.Children.Add(ToggleRow("启动时直接最小化到托盘", "静默启动（等同 --minimized）", _autoMinCheck, () => { SaveToggles(); }));
         body.Children.Add(ToggleRow("启动时显示风险提示", "首次启动始终显示一次", _riskCheck, () => { SaveToggles(); }));
+        body.Children.Add(ToggleRow("启动时显示使用说明", "每次启动 Co-Volt 时自动弹出使用说明窗口", _guideCheck, () => { SaveToggles(); }));
         body.Children.Add(ToggleRow("关闭托盘气泡提示", "应用 / 保存等操作完成后不再弹出气泡", _noToastCheck, () => { SaveToggles(); }));
         body.Children.Add(ToggleRow("启用 InpOutX64", "用于 MMIO 功耗墙与实测外频读取（与 MSR 通道无关）", _inpOutCheck, null));
         _inpOutCheck.Toggled += async (_, _) => await OnInpOutToggled();
@@ -318,6 +319,9 @@ public sealed class SettingsPage : PageBase
         cfg.Set("UI", "tray", _trayCheck.IsOn, defer: true);
         cfg.Set("UI", "auto_min", _autoMinCheck.IsOn, defer: true);
         cfg.Set("UI", "risk_tip", _riskCheck.IsOn, defer: true);
+        // 关闭风险提示时同步确认已阅，避免 firstRun 仍强制弹窗
+        if (!_riskCheck.IsOn) cfg.Set("UI", "risk_ack", true, defer: true);
+        cfg.Set("UI", "show_guide", _guideCheck.IsOn, defer: true);
         cfg.Set("UI", "no_toast", _noToastCheck.IsOn, defer: true);
         // inpout 由 OnInpOutToggled 带确认对话框单独处理，不在此处覆盖
         cfg.Set("UI", "log", _logCheck.IsOn, defer: true);
@@ -471,6 +475,7 @@ public sealed class SettingsPage : PageBase
             _trayCheck.IsOn = cfg.GetBool("UI", "tray", true);
             _autoMinCheck.IsOn = cfg.GetBool("UI", "auto_min", false);
             _riskCheck.IsOn = cfg.GetBool("UI", "risk_tip", true);
+            _guideCheck.IsOn = cfg.GetBool("UI", "show_guide", false);
             _noToastCheck.IsOn = cfg.GetBool("UI", "no_toast", false);
             _inpOutCheck.IsOn = cfg.GetBool("UI", "inpout", false);
             _logCheck.IsOn = cfg.GetBool("UI", "log", false);
