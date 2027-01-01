@@ -83,8 +83,8 @@ public sealed class SettingsPage : PageBase
         root.Children.Add(Ui.PageTitle("设置"));
 
         root.Children.Add(BuildGeneralCard());
-        root.Children.Add(OsdSettingsPanel.Build(State));
         root.Children.Add(BuildMaintenanceCard());
+        root.Children.Add(OsdSettingsPanel.Build(State));
         root.Children.Add(BuildAppearanceCard());
         root.Children.Add(BuildProfileCard());
         root.Children.Add(BuildNotesCard());
@@ -316,6 +316,7 @@ public sealed class SettingsPage : PageBase
     {
         if (_loading) return;
         var cfg = State.Config;
+        bool autoApplyBefore = cfg.GetBool("UI", "auto_apply", false);
         cfg.Set("UI", "tray", _trayCheck.IsOn, defer: true);
         cfg.Set("UI", "auto_min", _autoMinCheck.IsOn, defer: true);
         cfg.Set("UI", "risk_tip", _riskCheck.IsOn, defer: true);
@@ -329,7 +330,9 @@ public sealed class SettingsPage : PageBase
         cfg.Set("UI", "hw_warn", _hwWarnCheck.IsOn, defer: true);
         cfg.Save();
         _maintenanceStatus.Text = Loc.Tr("设置已保存");
-        if (_autostartCheck.IsOn) ApplyAutostart(true);
+        // auto_apply 决定自启时是否套用已保存设置；旧版任务命令行带 --apply，
+        // 切换本项时异步按新命令行重建一次任务（--minimized [--profile]），使其立即生效。
+        if (autoApplyBefore != _autoApplyCheck.IsOn && _autostartCheck.IsOn) ApplyAutostart(true);
     }
 
     // ---------------- 个性化 ----------------
@@ -480,7 +483,8 @@ public sealed class SettingsPage : PageBase
             _inpOutCheck.IsOn = cfg.GetBool("UI", "inpout", false);
             _logCheck.IsOn = cfg.GetBool("UI", "log", false);
             _autoApplyCheck.IsOn = cfg.GetBool("UI", "auto_apply", false);
-            _autostartCheck.IsOn = AppConfig.IsAutostartEnabled();
+            _autostartCheck.IsOn = cfg.GetBool("UI", "autostart", false);
+            _ = RefreshAutostartEnabledAsync();
             _hwWarnCheck.IsOn = cfg.GetBool("UI", "hw_warn", true);
             RefreshProfileList();
             _profileStatus.Text = State.ProfileName.Length > 0 ? $"当前配置文件：{State.ProfileName}" : "当前使用默认配置 Co-Volt.ini";
@@ -882,17 +886,36 @@ public sealed class SettingsPage : PageBase
     {
         var cfg = State.Config;
         string profile = cfg.Get("UI", "autostart_profile", "");
-        if (cfg.GetBool("UI", "auto_apply", false) && profile.Length == 0) return "--apply --minimized";
-        return profile.Length > 0 ? $"--apply --minimized --profile \"{profile}\"" : "--apply --minimized";
+        // 是否自动套用已保存设置由配置 UI.auto_apply 决定（MainWindow 读取它判断）：
+        // 命令行不再携带 --apply，否则关掉 auto_apply 后自启仍会被 --apply 强制应用。
+        return profile.Length > 0 ? $"--minimized --profile \"{profile}\"" : "--minimized";
     }
 
-    private void ApplyAutostart(bool enable)
+    private void ApplyAutostart(bool enable) => _ = ApplyAutostartAsync(enable);
+
+    /// <summary>计划任务创建/删除走 schtasks + PowerShell，耗时可到数秒；放到后台线程执行，避免修改设置时 UI 冻结。</summary>
+    private async Task ApplyAutostartAsync(bool enable)
     {
-        var (ok, msg) = AppConfig.SetAutostart(enable, ExePath(), AutostartArgs());
-        if (!ok) _maintenanceStatus.Text = "设置自启失败：" + msg.Replace('\n', ' ');
-        else _maintenanceStatus.Text = enable
-            ? $"已启用：{AppConfig.TaskName} → {ExePath()} {AutostartArgs()}"
+        string exe = ExePath();
+        string args = AutostartArgs();
+        _maintenanceStatus.Text = Loc.Pick("正在更新开机自启…", "Updating autostart...");
+        var (ok, msg) = await Task.Run(() => AppConfig.SetAutostart(enable, exe, args));
+        if (!ok)
+        {
+            _maintenanceStatus.Text = "设置自启失败：" + msg.Replace('\n', ' ');
+            return;
+        }
+        _maintenanceStatus.Text = enable
+            ? $"已启用：{AppConfig.TaskName} → {exe} {args}"
             : "已关闭开机自启";
+    }
+
+    private async Task RefreshAutostartEnabledAsync()
+    {
+        bool enabled = await Task.Run(AppConfig.IsAutostartEnabled);
+        _loading = true;
+        try { _autostartCheck.IsOn = enabled; }
+        finally { _loading = false; }
     }
 
     // ---------------- 配置文件 ----------------
@@ -908,14 +931,14 @@ public sealed class SettingsPage : PageBase
         var l0 = Ui.T("自启加载的配置文件", 13, "TextSecondaryBrush");
         l0.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(l0, 0); r0.Children.Add(l0);
-        _autostartProfileCombo.SelectionChanged += (_, _) =>
+        _autostartProfileCombo.SelectionChanged += async (_, _) =>
         {
             if (_loading || _autostartProfileCombo.SelectedItem is not ComboBoxItem it || it.Tag is not string name) return;
             State.Config.Set("UI", "autostart_profile", name);
             RefreshAutostartConfigPath();
-            if (AppConfig.IsAutostartEnabled())
+            if (await Task.Run(AppConfig.IsAutostartEnabled))
             {
-                ApplyAutostart(true);
+                await ApplyAutostartAsync(true);
                 _maintenanceStatus.Text = $"自启配置已切换为：{(name.Length > 0 ? name : "默认")}";
             }
         };
@@ -970,7 +993,7 @@ public sealed class SettingsPage : PageBase
             if (State.Config.Get("UI", "autostart_profile", "") == name)
             {
                 State.Config.Set("UI", "autostart_profile", "");
-                if (AppConfig.IsAutostartEnabled()) ApplyAutostart(true);
+                if (await Task.Run(AppConfig.IsAutostartEnabled)) await ApplyAutostartAsync(true);
             }
             RefreshProfileList();
             _profileStatus.Text = $"已删除配置文件：{name}";

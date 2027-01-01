@@ -202,7 +202,7 @@ public static class AppConfig
 
     // ---------------- 开机自启（计划任务，最高权限） ----------------
 
-    public static (bool Ok, string Message) SetAutostart(bool enabled, string exePath, string args = "--apply --minimized")
+    public static (bool Ok, string Message) SetAutostart(bool enabled, string exePath, string args = "--minimized")
     {
         RemoveRunValue(AppName);
         if (enabled)
@@ -216,7 +216,11 @@ public static class AppConfig
             if (!IsAutostartEnabled()) return (false, "计划任务已创建但查询不到，请检查任务计划程序");
             return (true, "");
         }
-        Shell.Schtasks("/Delete", "/TN", TaskName, "/F");
+        var (delCode, delOutput) = Shell.Schtasks("/Delete", "/TN", TaskName, "/F");
+        // 任务本来就不存在（本来就没启用自启）视为已关闭；删除失败且任务仍在才算失败
+        // （例如权限不足或被任务计划程序占用），此时把 schtasks 的原始输出抛给界面提示。
+        if (delCode != 0 && IsAutostartEnabled())
+            return (false, delOutput.Length > 0 ? delOutput : $"schtasks 返回 {delCode}");
         return (true, "");
     }
 

@@ -558,7 +558,8 @@ public sealed partial class MainWindow : Window
 
         if (o.ProbeTvb) RunTvbProbe();
 
-        bool autoApply = o.ApplyOnStart || o.BootCfg.GetBool("UI", "auto_apply", false);
+        // 与自启任务命令行配合：是否自动应用已保存设置由「当前生效配置（可能是 profile）」里的 auto_apply 决定
+        bool autoApply = o.ApplyOnStart || _state.Config.GetBool("UI", "auto_apply", false);
         if (autoApply && !o.SelfTest) StartAutoApply();
         else if (!o.SelfTest) _ = Task.Run(() =>
         {

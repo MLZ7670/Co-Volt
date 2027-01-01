@@ -913,6 +913,12 @@ public sealed class PowerPage : PageBase
         lock (State.Gate)
         {
             if (State.Backend is null) return;
+            // 输入框为 0（不控制该项）= 交由自动：在状态回读后标出目前哪些项是自动
+            bool p1Auto = Ui.NumValue(_pl1) <= 0;
+            bool p2Auto = Ui.NumValue(_pl2) <= 0;
+            string plAutoText = p1Auto && p2Auto ? "，目前：PL1自动，PL2自动"
+                : p1Auto ? "，目前：PL1自动"
+                : p2Auto ? "，目前：PL2自动" : "";
             // 与 Python power_mix_power.refresh_power 一致：按机器 MSR 0x606 功率/时间单位动态计算上限
             var (pu, _) = MsrAccess.ReadUnits(State.Backend);
             double plMax = MsrAccess.PowerLimitMax(pu);
@@ -937,20 +943,22 @@ public sealed class PowerPage : PageBase
                 }
                 if (Ui.NumValue(_tau1) > 0) _tau1.Value = Math.Clamp(pl.Value.Tau1, 0, tauMax);
                 if (Ui.NumValue(_tau2) > 0) _tau2.Value = Math.Clamp(pl.Value.Tau2, 0, tauMax);
-                Ui.SetStatus(_plStatus, $"当前：PL1={pl.Value.Pl1:F2} W，PL2={pl.Value.Pl2:F2} W，Tau={pl.Value.Tau1:F2}/{pl.Value.Tau2:F2} s，{(pl.Value.Locked ? "已锁定" : "未锁定")}", pl.Value.Locked ? null : true);
+                Ui.SetStatus(_plStatus, $"当前：PL1={pl.Value.Pl1:F2} W，PL2={pl.Value.Pl2:F2} W，Tau={pl.Value.Tau1:F2}/{pl.Value.Tau2:F2} s，{(pl.Value.Locked ? "已锁定" : "未锁定")}{plAutoText}", pl.Value.Locked ? null : true);
             }
             else Ui.SetStatus(_plStatus, "读取 PL 失败", false);
             _plLocked = pl?.Locked == true;
             _plLockState.Text = pl is null ? "锁定状态: --" : _plLocked ? "锁定状态: 已锁定（重启前不可修改）" : "锁定状态: 未锁定";
             var pl4 = MsrAccess.ReadPl4(State.Backend);
             _pl4Locked = pl4.Supported && pl4.Locked;
-            _pl4Status.Text = !pl4.Supported
+            _pl4Status.Text = (!pl4.Supported
                 ? Loc.Pick("PL4 状态: 不支持", "PL4 status: unsupported")
                 : pl4.Locked
                     ? Loc.Pick($"PL4 状态: 已锁定（bit31，当前 {pl4.Watts:F2} W）", $"PL4 status: locked (bit31, current {pl4.Watts:F2} W)")
-                    : Loc.Pick($"PL4 状态: 未锁定（当前 {pl4.Watts:F2} W）", $"PL4 status: unlocked (current {pl4.Watts:F2} W)");
+                    : Loc.Pick($"PL4 状态: 未锁定（当前 {pl4.Watts:F2} W）", $"PL4 status: unlocked (current {pl4.Watts:F2} W)"))
+                + (pl4.Supported && Ui.NumValue(_pl4) <= 0 ? Loc.Pick("，目前：PL4自动", ", now: PL4 auto") : "");
             _pl4Status.Foreground = Ui.B(!pl4.Supported ? "TextSecondaryBrush" : pl4.Locked ? "BadBrush" : "GoodBrush");
-            if (pl4.Supported) _pl4.Value = Math.Clamp(pl4.Watts, 0, Pl4Max);
+            // 与 PL1/PL2/Tau 一致：0 = 不控制该项（交由 BIOS/EC 自动），保留用户的 0 哨兵不被硬件读数覆盖
+            if (pl4.Supported && Ui.NumValue(_pl4) > 0) _pl4.Value = Math.Clamp(pl4.Watts, 0, Pl4Max);
         }
         _plLock.IsEnabled = !_plLocked;
         UpdatePlInputsEnabled();
