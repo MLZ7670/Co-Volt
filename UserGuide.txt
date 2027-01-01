@@ -430,9 +430,8 @@ This program is in no way affiliated with Intel or other vendors; all trademarks
   rule violation caused by its use is the user's responsibility (provided "as is", without warranty
   and with limitation of liability); the authors are not liable for any consequences of using this
   program.
-- This program is non-profit and for research and study only; it is released under GNU GPL v3
-  (full text on the installer license page or in LICENSE at the source repository root) and must
-  not be used commercially.
+- This program is non-profit and for research and study only; it follows open licenses such as GPL
+  and must not be used commercially.
 
 Joint development:
   KuangChangJiFeng | DeepSeek-4.1F-1214 | Tencent Hunyuan-Hy4.1-flash
