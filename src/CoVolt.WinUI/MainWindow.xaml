@@ -22,7 +22,7 @@
             </Grid.ColumnDefinitions>
             <!-- 仅最窄模式（展开按钮抬到标题栏）时平滑加宽，给软件名称让路；正常宽度贴最左 14 DIP -->
             <Border x:Name="TitleSpacer" Width="14" />
-            <!-- 仅此区域参与系统标题栏拖拽/双击最大化；右侧按钮区排除在外 -->
+            <!-- 标题栏内容（整条 TitleBar 参与系统拖拽；右侧按钮区仍可点击） -->
             <StackPanel x:Name="TitleBarDragRegion" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Image x:Name="TitleIcon" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" />
                 <TextBlock x:Name="TitleText" Text="Co-Volt 调校面板" FontSize="12"

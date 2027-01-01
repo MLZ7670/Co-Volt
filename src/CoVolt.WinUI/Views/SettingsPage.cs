@@ -217,7 +217,7 @@ public sealed class SettingsPage : PageBase
         body.Children.Add(ToggleRow("启动时直接最小化到托盘", "静默启动（等同 --minimized）", _autoMinCheck, () => { SaveToggles(); }));
         body.Children.Add(ToggleRow("启动时显示风险提示", "首次启动始终显示一次", _riskCheck, () => { SaveToggles(); }));
         body.Children.Add(ToggleRow("启动时显示使用说明", "每次启动 Co-Volt 时自动弹出使用说明窗口", _guideCheck, () => { SaveToggles(); }));
-        body.Children.Add(ToggleRow("关闭托盘气泡提示", "应用 / 保存等操作完成后不再弹出气泡", _noToastCheck, () => { SaveToggles(); }));
+        body.Children.Add(ToggleRow("关闭托盘通知提示", "关闭窗口最小化到托盘时不再弹出提示", _noToastCheck, () => { SaveToggles(); }));
         body.Children.Add(ToggleRow("启用 InpOutX64", "用于 MMIO 功耗墙与实测外频读取（与 MSR 通道无关）", _inpOutCheck, null));
         _inpOutCheck.Toggled += async (_, _) => await OnInpOutToggled();
         body.Children.Add(ToggleRow("记录 CSV 日志", "按天写入 Co-Volt-log-YYYYMMDD.csv：功耗 / 温度 / 电压 / PL / 最高频", _logCheck, () => { SaveToggles(); }));
@@ -1016,15 +1016,15 @@ public sealed class SettingsPage : PageBase
     {
         string name = State.Config.Get("UI", "autostart_profile", "");
         string path = name.Length > 0 ? AppConfig.ProfilePath(name) : AppConfig.DefaultConfigPath();
-        _configPathText.Text = "自启加载的配置文件路径: " + path;
+        _configPathText.Text = Loc.Tr("自启加载的配置文件路径: ") + path;
     }
 
     private void RefreshProfileList()
     {
         var profiles = AppConfig.ListProfiles();
         _profileBox.PlaceholderText = profiles.Count > 0
-            ? "输入配置文件名称（已有：" + string.Join("、", profiles) + "）"
-            : "输入配置文件名称";
+            ? Loc.Tr("输入配置文件名称（已有：") + string.Join("、", profiles) + "）"
+            : Loc.Tr("输入配置文件名称");
 
         string autoProfile = State.Config.Get("UI", "autostart_profile", "");
         _autostartProfileCombo.Items.Clear();

@@ -229,8 +229,25 @@ public static class AppConfig
                     "$t.Settings.StopIfGoingOnBatteries = $false; " +
                     "$t.Settings.StartWhenAvailable = $true; " +
                     "$t.Settings.ExecutionTimeLimit = 'PT0S'; " +
+                    "$t.Settings.Priority = 4; " +
                     $"Set-ScheduledTask -TaskName '{TaskName}' -Settings $t.Settings | Out-Null";
         Shell.PowerShell("-Command \"" + ps.Replace("\"", "\\\"") + "\"", 30000);
+    }
+
+    /// <summary>
+    /// 把已有自启任务的优先级从 schtasks 默认的 7（BELOW_NORMAL：低 CPU/低 IO/低内存优先级）
+    /// 修正为 4（NORMAL）。task 优先级 7 会让自启进程整场运行都处于降级优先级，表现为界面持续发肉。
+    /// 静默执行；任务不存在时自然失败。
+    /// </summary>
+    public static void FixAutostartTaskPriority()
+    {
+        try
+        {
+            string ps = $"try {{ $t = Get-ScheduledTask -TaskName '{TaskName}' -ErrorAction Stop; " +
+                        "if ($t.Settings.Priority -ne 4) { $t.Settings.Priority = 4; Set-ScheduledTask -TaskName '" + TaskName + "' -Settings $t.Settings | Out-Null } } catch { }";
+            Shell.PowerShell("-Command \"" + ps.Replace("\"", "\\\"") + "\"", 30000);
+        }
+        catch { }
     }
 
     private static void RemoveRunValue(string name)

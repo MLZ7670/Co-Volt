@@ -5,7 +5,8 @@
     [string]$RenderDir = "",
     [string]$CompatDir = "",
     [string]$Theme = "light",
-    [string]$Size = "1240x840"
+    [string]$Size = "1240x840",
+    [string]$Lang = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -155,6 +156,7 @@ if ($SelfTest) {
     $out = Join-Path $root "src\CoVolt.WinUI\bin\x64\$cfg\net10.0-windows10.0.19041.0"
     $exe = Join-Path $out "Co-Volt.exe"
     $a = @("--selftest", "--no-risk", "--render-size=$Size", "--preview-theme=$Theme")
+    if ($Lang) { $a += "--preview-lang=$Lang" }
     if ($RenderDir) { $a += "--render=$RenderDir" }
     if ($CompatDir) { $a += "--compat=$CompatDir" }
     $p = Start-Process -FilePath $exe -ArgumentList $a -WorkingDirectory $out -PassThru

@@ -6,9 +6,9 @@ namespace CoVolt.Core.Interop;
 /// <summary>单实例校验：互斥量原子判定 + 命名管道转发指令（Python 版 QLocalServer 等价实现）。</summary>
 public sealed class SingleInstance : IDisposable
 {
-    public const string AppId = "CoVolt.MSR.Panel";
-    public const string PipeName = "CoVolt.MSR.Panel.Instance";
-    public const string MutexName = @"Local\CoVolt.MSR.Panel.Instance";
+    public static string AppId { get; private set; } = "CoVolt.MSR.Panel";
+    public static string PipeName { get; private set; } = "CoVolt.MSR.Panel.Instance";
+    public static string MutexName { get; private set; } = @"Local\CoVolt.MSR.Panel.Instance";
     public static readonly string[] Commands = { "show", "apply-unload", "ping" };
 
     private Mutex? _mutex;
@@ -95,17 +95,22 @@ public static class AppLog
     private static readonly object Gate = new();
     private static string _path = "";
 
-    public static void Init(string baseDir)
+    /// <summary>reset=false 时只追加日志、不截断，供单实例转发进程使用，避免覆盖正在运行主进程的启动日志。</summary>
+    public static void Init(string baseDir, bool reset = true)
     {
         string logsDir = CoVolt.Core.AppPaths.LogsDir;
         // 旧版根目录若有启动日志，迁移到 logs\ 后由本次启动重新初始化
-        try
+        if (reset)
         {
-            string legacy = Path.Combine(baseDir, "Co-Volt-startup.log");
-            if (File.Exists(legacy)) File.Delete(legacy);
+            try
+            {
+                string legacy = Path.Combine(baseDir, "Co-Volt-startup.log");
+                if (File.Exists(legacy)) File.Delete(legacy);
+            }
+            catch { }
         }
-        catch { }
         _path = Path.Combine(logsDir, "Co-Volt-startup.log");
+        if (!reset) return;
         try
         {
             File.WriteAllText(_path,
@@ -123,5 +128,18 @@ public static class AppLog
             try { File.AppendAllText(_path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {text}\n", Encoding.UTF8); }
             catch { }
         }
+    }
+
+    /// <summary>只追加、不随每次启动清空的启动历史（logs\Co-Volt-launch.log），用于诊断开机自启进程是否真的起来了。</summary>
+    public static void History(string text)
+    {
+        try
+        {
+            string logsDir = CoVolt.Core.AppPaths.LogsDir;
+            Directory.CreateDirectory(logsDir);
+            File.AppendAllText(Path.Combine(logsDir, "Co-Volt-launch.log"),
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {text}\n", Encoding.UTF8);
+        }
+        catch { }
     }
 }

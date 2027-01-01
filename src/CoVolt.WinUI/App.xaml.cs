@@ -54,9 +54,11 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         string[] argv = Environment.GetCommandLineArgs().Skip(1).ToArray();
-        AppLog.Init(AppContext.BaseDirectory);
+        // 先以追加模式初始化，避免单实例转发进程覆盖主进程日志；抢到单实例后再重置本次启动日志
+        AppLog.Init(AppContext.BaseDirectory, reset: false);
         AppLog.Write("winui start " + string.Join(" ", argv));
         AppLog.Write("startup t0: OnLaunched begin");
+        AppLog.History($"launch pid={Environment.ProcessId} args=[{string.Join(" ", argv)}]");
         try { SetCurrentProcessExplicitAppUserModelID(SingleInstance.AppId); } catch { }
 
         StartupOptions o = ParseArgs(argv);
@@ -66,6 +68,9 @@ public partial class App : Application
 
         // 界面语言：在创建任何窗口前初始化，保证首屏即为配置/系统对应语言
         Loc.Initialize(bootCfg);
+        // 仅用于离屏自检：临时以指定语言渲染，检查英文界面残留中文（不写用户配置）
+        string pvLang = ArgValue(argv, "--preview-lang=");
+        if (pvLang.Length > 0) Loc.SetMode(pvLang);
 
         // 主题：必须在任何窗口创建前应用，保证首屏就是正确亮/暗外观
         string pvTheme = ArgValue(argv, "--preview-theme=");
@@ -98,6 +103,11 @@ public partial class App : Application
             Exit();
             return;
         }
+        AppLog.Init(AppContext.BaseDirectory, reset: true);
+        SelfHealLowPriority();
+        // 显示输出接在独显（NVIDIA / AMD / Intel Arc 都算）且另有一块核显时：写入「高性能」显卡首选项，
+        // 避免开机瞬间自启进程绑到核显导致整场 30fps；纯核显 / 纯独显 / 显示接核显则不做修改
+        if (!o.SelfTest) _ = Task.Run(GpuPreferenceService.EnsureForDiscreteDisplay);
         if (!o.SelfTest)
         {
             _instance.CommandReceived += cmd =>
@@ -131,6 +141,46 @@ public partial class App : Application
             try { ok = JumpList.SetDefaultTasks(); } catch { }
             AppLog.Write($"jump list: {ok}");
         });
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MEMORY_PRIORITY_INFORMATION
+    {
+        public uint MemoryPriority;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessInformation(IntPtr hProcess, int infoClass, ref MEMORY_PRIORITY_INFORMATION info, uint size);
+
+    /// <summary>
+    /// schtasks 创建的计划任务默认 Priority=7：进程以 BELOW_NORMAL_PRIORITY_CLASS、低 IO 优先级、低内存优先级启动，
+    /// 开机自启的那一场会话全程带着这个降级状态（界面持续发肉、渲染预热变慢），退出后手动重开（Normal）才顺畅。
+    /// 检测到自身优先级低于 Normal 就立即恢复，并后台把已有自启任务的 Priority 改为 4（Normal），
+    /// 之后由计划任务拉起的进程也不会再降级。
+    /// </summary>
+    private static void SelfHealLowPriority()
+    {
+        try
+        {
+            var proc = System.Diagnostics.Process.GetCurrentProcess();
+            var cur = proc.PriorityClass;
+            if (cur is System.Diagnostics.ProcessPriorityClass.BelowNormal or System.Diagnostics.ProcessPriorityClass.Idle)
+            {
+                AppLog.Write($"startup: low process priority ({cur}) detected, raising to Normal");
+                try { proc.PriorityClass = System.Diagnostics.ProcessPriorityClass.Normal; } catch { }
+                try
+                {
+                    var mem = new MEMORY_PRIORITY_INFORMATION { MemoryPriority = 5 }; // MEMORY_PRIORITY_NORMAL
+                    SetProcessInformation(GetCurrentProcess(), 1, ref mem, (uint)Marshal.SizeOf<MEMORY_PRIORITY_INFORMATION>());
+                }
+                catch { }
+                _ = Task.Run(() => AppConfig.FixAutostartTaskPriority());
+            }
+        }
+        catch { }
     }
 
     /// <summary>仅释放单实例锁/管道（重启应用时先释放，让新实例可以正常启动）。</summary>

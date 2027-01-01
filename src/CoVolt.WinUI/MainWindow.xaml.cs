@@ -45,6 +45,7 @@ public sealed partial class MainWindow : Window
         typeof(OverviewPage).GetField("_cpuBadge",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
     private FrameworkElement? _cachedContentRoot;
+    private bool _badgeHookActive;
     private bool _quitting;
     private bool _micaSupported;
     private ThemeMicaBackdrop? _micaBackdrop;
@@ -102,13 +103,12 @@ public sealed partial class MainWindow : Window
         Nav.PaneOpened += (_, _) => UpdatePaneOverlayBackground();
         Nav.PaneClosing += (_, _) => UpdatePaneOverlayBackground(false);
         Nav.PaneClosed += (_, _) => UpdatePaneOverlayBackground();
-        CompositionTarget.Rendering += OnRenderingCompensateBadge;
         Root.SizeChanged += (_, _) => { Ui.DisplayScale = WindowScale(); SyncMinimalLift(); };
         ApplyLanguageChrome();
 
-        // 自定义标题栏
+        // 自定义标题栏：整条标题栏都可拖动（右侧驱动状态按钮等交互控件仍可正常点击）
         ExtendsContentIntoTitleBar = true;
-        SetTitleBar(TitleBarDragRegion);
+        SetTitleBar(TitleBar);
         Ui.DisplayScale = WindowScale();
         TitleIcon.Source = Ui.LoadImage("CoVolt.png", 18);
         try { AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "resources", "CoVolt.ico")); } catch { }
@@ -428,7 +428,8 @@ public sealed partial class MainWindow : Window
         _selfTest = o.SelfTest;
         bool autoMin = o.BootCfg.GetBool("UI", "auto_min", false);
         bool tray = o.BootCfg.GetBool("UI", "tray", true);
-        bool startHidden = !o.SelfTest && !o.ApplyOnStart && ((o.StartMin || autoMin) && tray);
+        // 自启带 --apply 时也要尊重 --minimized / auto_min：原来 !o.ApplyOnStart 会让自启强制显示窗口
+        bool startHidden = !o.SelfTest && ((o.StartMin || autoMin) && tray);
 
         if (o.SelfTest)
         {
@@ -468,8 +469,29 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            // 静默启动到托盘：不创建页面视觉树，首次唤出窗口时再导航，降低常驻内存
-            AppLog.Write("step: start hidden, defer page creation");
+            // 静默启动到托盘：后台低优先级预建起始页，避免首次唤出时同步建页造成明显卡顿
+            AppLog.Write("step: start hidden, prewarm page");
+            try
+            {
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    try
+                    {
+                        // 必须挂进 PageHost 完成视觉树与首次布局，仅 EnsurePage 不能消除首次唤出/滚动卡顿。
+                        // 注意：此处不能调用 RenderTargetBitmap.RenderAsync——隐藏窗口上等待合成器会死锁
+                        // UI 线程（表现为进程在跑但无托盘无窗口）；渲染预热仅在唤出后（窗口可见）执行。
+                        SelectPage(_startPage);
+                        string? badge = CpuBadgeResolver.Resolve(_state.CpuName);
+                        string brand = _state.BrandLogoRel;
+                        Ui.WarmupImages(
+                            ("CoVolt.png", 0), ("CoVolt.png", 18), ("CoVolt.png", 46), ("CoVolt.png", 56),
+                            (brand, 46), (brand, 56), (badge ?? "", 72));
+                        AppLog.Write("prewarm page done");
+                    }
+                    catch (Exception ex) { AppLog.Write("prewarm page error: " + ex.Message); }
+                });
+            }
+            catch (Exception ex) { AppLog.Write("prewarm enqueue error: " + ex.Message); }
         }
 
         if (o.RiskNeeded && interactive)
@@ -514,6 +536,7 @@ public sealed partial class MainWindow : Window
         UpdatePollingState();
         OsdBridge.Sync(_state, o.SelfTest);
         AppLog.Write("startup: backend + polling ready");
+        if (!o.SelfTest) Ui.WarmupDiskCache();
 
         if (!o.SelfTest && tray && _tray is null)
         {
@@ -553,7 +576,9 @@ public sealed partial class MainWindow : Window
         }
         else if (startHidden)
         {
-            TrimWorkingSet();
+            // 启动最小化到托盘且未关闭托盘通知时，同样弹出提示（与关窗隐藏到托盘一致）
+            if (_hiddenToTray) TrayToast("已最小化到托盘，可双击打开界面或者右键选择显示。");
+            // 不再 TrimWorkingSet：会把刚预热的视觉树与图片缓存换出，导致首次唤出重新读盘卡顿
         }
     }
 
@@ -822,6 +847,22 @@ public sealed partial class MainWindow : Window
     /// 这里按同一帧 ContentRoot 视觉位移精确算出合成层补偿，纯 TranslateTransform 不触发布局，
     /// 使徽章在展开和收起全程严格单调。
     /// </summary>
+    /// <summary>每帧徽章补偿只在概览页且窗口可见时挂钩；隐藏到托盘期间保持零每帧回调。</summary>
+    private void UpdateBadgeHook()
+    {
+        bool needBadge = CurrentPage is OverviewPage && !_hiddenToTray;
+        if (needBadge && !_badgeHookActive)
+        {
+            CompositionTarget.Rendering += OnRenderingCompensateBadge;
+            _badgeHookActive = true;
+        }
+        else if (!needBadge && _badgeHookActive)
+        {
+            CompositionTarget.Rendering -= OnRenderingCompensateBadge;
+            _badgeHookActive = false;
+        }
+    }
+
     private void OnRenderingCompensateBadge(object? sender, object e) => SyncBadgeCompensation();
 
     private void SyncBadgeCompensation()
@@ -959,6 +1000,24 @@ public sealed partial class MainWindow : Window
     /// <summary>回到进入当前页之前的页面（保持侧栏选中项同步，无入场动画）。</summary>
     public void ReturnToPreviousPage() => SelectPage(_prevIndex >= 0 ? _prevIndex : 0);
 
+    /// <summary>按需创建并缓存页面实例（供正常导航与启动后台预热共用）。</summary>
+    private PageBase EnsurePage(int idx)
+    {
+        if (_pages.TryGetValue(idx, out var existing)) return existing;
+        Type type = PageTypes[idx];
+        var swCtor = System.Diagnostics.Stopwatch.StartNew();
+        var page = (PageBase)(Activator.CreateInstance(type) ?? throw new InvalidOperationException("page ctor returned null"));
+        long ctorMs = swCtor.ElapsedMilliseconds;
+        _pages[idx] = page;
+        Ui.PatchFastClickToggles(page);
+        page.Loaded += (_, _) => Ui.PatchComboCursor(page);
+        page.PrepareFirstShow();
+        try { page.OnConfigReloaded(); } catch (Exception ex) { AppLog.Write($"page {type.Name} config reload error: {ex.Message}"); }
+        try { page.OnBackendChanged(); } catch (Exception ex) { AppLog.Write($"page {type.Name} backend change error: {ex.Message}"); }
+        if (_selfTest) AppLog.Write($"nav {idx} {type.Name} ctor={ctorMs}ms init={swCtor.ElapsedMilliseconds-ctorMs}ms");
+        return page;
+    }
+
     private void NavigateTo(int idx, bool animate)
     {
         if (idx < 0 || idx >= PageTypes.Length) return;
@@ -974,19 +1033,7 @@ public sealed partial class MainWindow : Window
             if (CurrentPage is { } old && idx != _currentIndex) old.DetachPage();
             if (_currentIndex >= 0 && idx != _currentIndex) _prevIndex = _currentIndex;
 
-            if (!_pages.TryGetValue(idx, out var page))
-            {
-                var swCtor = System.Diagnostics.Stopwatch.StartNew();
-                page = (PageBase)(Activator.CreateInstance(type) ?? throw new InvalidOperationException("page ctor returned null"));
-                long ctorMs = swCtor.ElapsedMilliseconds;
-                _pages[idx] = page;
-                Ui.PatchFastClickToggles(page);
-                page.Loaded += (_, _) => Ui.PatchComboCursor(page);
-                page.PrepareFirstShow();
-                try { page.OnConfigReloaded(); } catch (Exception ex) { AppLog.Write($"page {type.Name} config reload error: {ex.Message}"); }
-                try { page.OnBackendChanged(); } catch (Exception ex) { AppLog.Write($"page {type.Name} backend change error: {ex.Message}"); }
-                if (_selfTest) AppLog.Write($"nav {idx} {type.Name} ctor={ctorMs}ms init={swCtor.ElapsedMilliseconds-ctorMs}ms");
-            }
+            var page = EnsurePage(idx);
 
             // 非动画切换（启动 / 主题重建 / 自检）：临时清空过渡
             var trans = PageHost.ContentTransitions;
@@ -999,6 +1046,7 @@ public sealed partial class MainWindow : Window
             }
             _currentIndex = idx;
             PageHost.Content = page;
+            UpdateBadgeHook();
             Ui.PatchComboCursor(page);
             if (saved is not null && trans is not null)
             {
@@ -1081,9 +1129,10 @@ public sealed partial class MainWindow : Window
     {
         try { AppWindow.Hide(); } catch { }
         _hiddenToTray = true;
+        UpdateBadgeHook();
         _state.PollingEnabled = false;
         if (showToast)
-            TrayToast("已最小化到托盘。若右下角看不到图标，请点击任务栏右下角的 ^ 展开隐藏图标（可在其中把 Co-Volt 拖到外面固定显示），或再次双击 Co-Volt.exe 唤出窗口。");
+            TrayToast("已最小化到托盘，可双击打开界面或者右键选择显示。");
         UpdatePollingState();
         DispatcherQueue.TryEnqueue(TrimWorkingSet);
     }
@@ -1095,6 +1144,7 @@ public sealed partial class MainWindow : Window
             _trayMenu?.DismissFromOutside();
             AppWindow.Show();
             _hiddenToTray = false;
+            UpdateBadgeHook();
             if (AppWindow.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Minimized) p.Restore();
             Activate();
             // 静默启动到托盘时延迟了页面创建，唤出时只要内容宿主为空就补建，避免空白窗口
@@ -1108,6 +1158,24 @@ public sealed partial class MainWindow : Window
                 catch (Exception ex) { AppLog.Write("deferred page error: " + ex.Message); }
             }
             UpdatePollingState();
+            // 隐藏期间合成器未为窗口建链，唤出瞬间集中走测量/布局/光栅化会造成首次滚动掉帧；
+            // 对内容宿主强制渲染一帧，把渲染管线在用户滚动前热起来（低优先级、一次性）
+            try
+            {
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, async () =>
+                {
+                    try
+                    {
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        var rtb = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+                        if (PageHost.Content is FrameworkElement fe && fe.ActualWidth > 0)
+                            await rtb.RenderAsync(PageHost);
+                        AppLog.Write($"show-from-tray render warmup: {sw.ElapsedMilliseconds}ms");
+                    }
+                    catch { }
+                });
+            }
+            catch { }
             // 置顶闪烁以提示用户窗口已唤出
             IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
             SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
@@ -1297,7 +1365,7 @@ public sealed partial class MainWindow : Window
     {
         try { OsdBridge.Stop(); } catch { }
         try { _systemThemeTimer?.Stop(); } catch { }
-        try { CompositionTarget.Rendering -= OnRenderingCompensateBadge; } catch { }
+        try { if (_badgeHookActive) CompositionTarget.Rendering -= OnRenderingCompensateBadge; _badgeHookActive = false; } catch { }
         try { if (_driverPopupFrameHandler is not null) CompositionTarget.Rendering -= _driverPopupFrameHandler; } catch { }
         try { _msgHook?.Dispose(); _msgHook = null; } catch { }
         try { ThemeService.Changed -= OnThemeServiceChanged; } catch { }

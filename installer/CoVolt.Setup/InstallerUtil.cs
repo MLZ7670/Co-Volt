@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -35,9 +36,10 @@ internal static class InstallerUtil
     public const string Version = "2.0.0";
     private const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Co-Volt";
     private const string AppRegKey = @"Software\Co-Volt";
+    // 与 CoVolt.Core.Interop.SingleInstance.AppId 保持一致
+    private const string AppUserModelId = @"CoVolt.MSR.Panel";
     private const string ExeName = "Co-Volt.exe";
     private const string UninstallerName = "Uninstall.exe";
-    private const uint MOVEFILE_DELAY_UNTIL_REBOOT = 0x4;
 
     public static bool IsAdmin()
     {
@@ -79,30 +81,67 @@ internal static class InstallerUtil
         HasInstalledUninstaller(dir) ? Path.Combine(dir, UninstallerName) : Application.ExecutablePath;
 
     /// <summary>把安装器复制一份到安装目录，避免原安装包被删除或移动后卸载入口失效。</summary>
-    public static void InstallUninstaller(string dir)
+    public static bool InstallUninstaller(string dir)
     {
         try
         {
             string src = Path.GetFullPath(Application.ExecutablePath);
             string dst = Path.GetFullPath(Path.Combine(dir, UninstallerName));
-            if (string.Equals(src, dst, StringComparison.OrdinalIgnoreCase)) return;
-            File.Copy(src, dst, true);
+            // 清除旧卸载遗留的「重启后删除本路径」标记，避免重装后一重启就把新 Uninstall.exe 删掉
+            ClearPendingDelete(dst);
+            if (string.Equals(src, dst, StringComparison.OrdinalIgnoreCase)) return File.Exists(dst);
+            long srcSize = new FileInfo(src).Length;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try { File.Copy(src, dst, true); }
+                catch { System.Threading.Thread.Sleep(200); }
+                // 以实际落盘结果为准：安全软件扫描可能造成瞬时锁异常但文件已写入，避免误报失败
+                if (File.Exists(dst) && new FileInfo(dst).Length == srcSize) return true;
+            }
+            return false;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>只移除 PendingFileRenameOperations 中针对目标路径的删除条目，不动任何其他条目。</summary>
+    private static void ClearPendingDelete(string targetPath)
+    {
+        const string sub = @"SYSTEM\CurrentControlSet\Control\Session Manager";
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(sub, true);
+            if (key is null) return;
+            var raw = key.GetValue("PendingFileRenameOperations") as string[];
+            if (raw is null || raw.Length < 2) return;
+            string needle = @"\??\" + targetPath;
+            var kept = new List<string>();
+            bool changed = false;
+            for (int i = 0; i + 1 < raw.Length; i += 2)
+            {
+                string src = raw[i], dst = raw[i + 1];
+                bool isOurDelete = dst.Length == 0 &&
+                    src.StartsWith(@"!\??\", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(src.Substring(1), needle, StringComparison.OrdinalIgnoreCase);
+                if (isOurDelete) { changed = true; continue; }
+                kept.Add(src); kept.Add(dst);
+            }
+            if (raw.Length % 2 != 0) kept.Add(raw[raw.Length - 1]);
+            if (changed) key.SetValue("PendingFileRenameOperations", kept.ToArray(), RegistryValueKind.MultiString);
         }
         catch { }
     }
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool MoveFileEx(string lpExistingFileName, string? lpNewFileName, uint dwFlags);
-
-    /// <summary>卸载完成后标记安装目录内的 Uninstall.exe 在下次重启时删除（运行中无法直接删除自身）。</summary>
+    /// <summary>
+    /// 卸载后不再自删除 Uninstall.exe：Windows 不允许移动/删除正在运行的自身，
+    /// 而 MoveFileEx 重启删除标记又会导致「卸载后未重启即重装」时新文件被误删。
+    /// 这里只清理旧版本可能残留的重启删除标记，卸载程序保留在目录中，用户可随目录一起手动删除。
+    /// </summary>
     public static void ScheduleSelfDelete(string dir)
     {
         try
         {
-            string self = Path.GetFullPath(Application.ExecutablePath);
             string target = Path.GetFullPath(Path.Combine(dir, UninstallerName));
-            if (!string.Equals(self, target, StringComparison.OrdinalIgnoreCase)) return;
-            MoveFileEx(self, null, MOVEFILE_DELAY_UNTIL_REBOOT);
+            ClearPendingDelete(target);
         }
         catch { }
     }
@@ -211,12 +250,94 @@ internal static class InstallerUtil
         }
         using (var k = Registry.CurrentUser.CreateSubKey(AppRegKey))
             k.SetValue("InstallDir", dir);
+        // 托盘通知顶部的应用名/图标取自 AppUserModelID 注册项；安装即注册，程序运行时随语言更新
+        try
+        {
+            string icon = Path.Combine(dir, "resources", "CoVolt.png");
+            using var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\AppUserModelId\" + AppUserModelId);
+            k.SetValue("DisplayName", "MSR调校面板");
+            if (File.Exists(icon)) k.SetValue("IconUri", new Uri(icon).AbsoluteUri);
+        }
+        catch { }
     }
 
     public static void RemoveRegistry()
     {
         try { Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, false); } catch { }
         try { Registry.CurrentUser.DeleteSubKeyTree(AppRegKey, false); } catch { }
+        try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\AppUserModelId\" + AppUserModelId, false); } catch { }
+        // 清理程序为原生 Toast 创建的用户级开始菜单快捷方式
+        try
+        {
+            string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), AppName + ".lnk");
+            if (File.Exists(lnk)) File.Delete(lnk);
+        }
+        catch { }
+    }
+
+    /// <summary>卸载时移除本安装目录 exe 的 Windows 图形首选项（程序在独显直连机型上写入的「高性能」）；精确按 exe 路径删一个值。</summary>
+    public static void RemoveGpuPreference(string dir)
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences", writable: true);
+            k?.DeleteValue(ExePath(dir), throwOnMissingValue: false);
+        }
+        catch { }
+    }
+
+    /// <summary>卸载时删除本应用创建的开机自启计划任务（无论自启开关当时是否开启，均精确按任务名删除）。</summary>
+    public static void RemoveAutostartTask()
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("schtasks.exe")
+            {
+                Arguments = "/Delete /TN \"Co-Volt Autostart\" /F",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            using var p = Process.Start(psi);
+            if (p is null) return;
+            p.WaitForExit(10000);
+        }
+        catch { }
+    }
+
+    /// <summary>仅在安装页主动勾选时调用：把本安装目录加入 Windows Defender 排除项，失败静默容错。</summary>
+    public static bool AddDefenderExclusion(string dir) => SetDefenderExclusion(dir, add: true);
+
+    /// <summary>卸载时精确移除本安装目录的排除项，不动用户已有的其它排除项。</summary>
+    public static void RemoveDefenderExclusion(string dir)
+    {
+        try { SetDefenderExclusion(dir, add: false); } catch { }
+    }
+
+    private static bool SetDefenderExclusion(string dir, bool add)
+    {
+        if (string.IsNullOrWhiteSpace(dir)) return false;
+        try
+        {
+            string full = Path.GetFullPath(dir).TrimEnd('\\');
+            var psi = new ProcessStartInfo("powershell.exe")
+            {
+                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" +
+                    (add ? "Add-MpPreference" : "Remove-MpPreference") +
+                    " -ExclusionPath '" + full.Replace("'", "''") + "'\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            using var p = Process.Start(psi);
+            if (p is null) return false;
+            string err = p.StandardError.ReadToEnd();
+            if (!p.WaitForExit(15000)) { try { p.Kill(); } catch { } return false; }
+            return p.ExitCode == 0 && string.IsNullOrWhiteSpace(err);
+        }
+        catch { return false; }
     }
 
     public static void CreateShortcuts(string dir, bool desktop, bool startMenu)
@@ -230,8 +351,6 @@ internal static class InstallerUtil
                 Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), AppName);
             Directory.CreateDirectory(menuDir);
             CreateShortcut(Path.Combine(menuDir, $"{AppName}.lnk"), exe, dir, icon, "Co-Volt CPU Tuning");
-            CreateShortcut(Path.Combine(menuDir, $"卸载 {AppName}.lnk"),
-                UninstallerPath(dir), "--uninstall", icon, $"卸载 {AppName}");
         }
         if (desktop)
             CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), $"{AppName}.lnk"),

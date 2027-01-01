@@ -22,6 +22,9 @@
     <LangVersion>latest</LangVersion>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <Version>2.0.0</Version>
+    <Company>矿场疾风</Company>
+    <Authors>矿场疾风</Authors>
+    <Copyright>矿场疾风</Copyright>
     <NoWarn>$(NoWarn);CA1416;CS8618;CS8602;CS8604;CS8600;CS8603;CS8625;CS0067;CS0414;CS4014;CS0169</NoWarn>
   </PropertyGroup>
 

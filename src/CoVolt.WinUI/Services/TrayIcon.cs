@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using CoVolt.Core.Interop;
 
 namespace CoVolt.WinUI.Services;
 
@@ -62,6 +63,7 @@ public sealed class TrayIcon : IDisposable
     private readonly SUBCLASSPROC _proc;
     private IntPtr _hIcon;
     private bool _added;
+    private System.Threading.Timer? _retryTimer;
 
     public TrayIcon(IntPtr hwnd, string iconPath, Action show, Action<int, int> showMenu, Action exit)
     {
@@ -82,23 +84,36 @@ public sealed class TrayIcon : IDisposable
         data.hIcon = _hIcon;
         data.szTip = "Co-Volt · Intel MSR 调校面板";
         _added = Shell_NotifyIconW(NIM_ADD, ref data);
-        if (!_added)
+        if (_added) AppLog.Write("tray added");
+        else StartAddRetry();
+    }
+
+    /// <summary>
+    /// Explorer 托盘区未就绪时（尤其开机自启、登录瞬间）NIM_ADD 会失败且不会自动重试，
+    /// 导致进程活着却没有托盘图标。这里每 2 秒重试一次，直到成功；成功即写入日志便于排查。
+    /// </summary>
+    private void StartAddRetry()
+    {
+        AppLog.Write("tray add failed, retrying");
+        _retryTimer = new System.Threading.Timer(_ =>
         {
-            // Explorer 尚未就绪时稍后重试一次
-            var t = new System.Threading.Timer(_ =>
+            try
             {
-                try
+                if (_added) return;
+                var d = CreateData(NIF_MESSAGE | NIF_ICON | NIF_TIP);
+                d.uCallbackMessage = WM_TRAY;
+                d.hIcon = _hIcon;
+                d.szTip = "Co-Volt · Intel MSR 调校面板";
+                if (Shell_NotifyIconW(NIM_ADD, ref d))
                 {
-                    var d = CreateData(NIF_MESSAGE | NIF_ICON | NIF_TIP);
-                    d.uCallbackMessage = WM_TRAY;
-                    d.hIcon = _hIcon;
-                    d.szTip = "Co-Volt · Intel MSR 调校面板";
-                    if (Shell_NotifyIconW(NIM_ADD, ref d)) _added = true;
+                    _added = true;
+                    AppLog.Write("tray added on retry");
+                    try { _retryTimer?.Dispose(); } catch { }
+                    _retryTimer = null;
                 }
-                catch { }
-            }, null, 1500, System.Threading.Timeout.Infinite);
-            _ = t;
-        }
+            }
+            catch { }
+        }, null, 2000, 2000);
     }
 
     private NOTIFYICONDATAW CreateData(uint flags) => new()
@@ -112,6 +127,24 @@ public sealed class TrayIcon : IDisposable
         szInfo = "",
         szInfoTitle = "",
     };
+
+    /// <summary>
+    /// 注册 AppUserModelID 的显示名与图标：Win11 托盘气泡顶部的应用名/图标取自该注册表项，
+    /// 未注册时会直接显示 "CoVolt.MSR.Panel"。随语言切换同步更新以本地化标题并附带 logo。
+    /// </summary>
+    public static void RegisterAppIdentity(string displayName)
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(
+                @"Software\Classes\AppUserModelId\" + SingleInstance.AppId);
+            if (key is null) return;
+            key.SetValue("DisplayName", displayName);
+            string icon = Path.Combine(AppContext.BaseDirectory, "resources", "CoVolt.png");
+            if (File.Exists(icon)) key.SetValue("IconUri", new Uri(icon).AbsoluteUri);
+        }
+        catch { }
+    }
 
     /// <summary>显示托盘气泡通知（与 WPF 版 ShowBalloonTip 一致的 4 秒提示）。</summary>
     public void ShowBalloon(string title, string text, int timeoutMs = 4000)
@@ -162,6 +195,8 @@ public sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        try { _retryTimer?.Dispose(); } catch { }
+        _retryTimer = null;
         try
         {
             if (_added)

@@ -26,7 +26,7 @@ internal sealed class InstallForm : Form
     private readonly Panel _pageLicense = new(), _pageLocation = new(), _pageProgress = new(), _pageDone = new();
     private readonly RadioButton _agree = new(), _disagree = new();
     private readonly TextBox _dir = new();
-    private readonly CheckBox _desktop = new(), _startMenu = new(), _pawnio = new(), _launch = new();
+    private readonly CheckBox _desktop = new(), _startMenu = new(), _pawnio = new(), _launch = new(), _defenderExclude = new();
     private readonly Label _status = new(), _doneInfo = new();
     private readonly Panel _progressBg = new(), _progressFill = new();
     private readonly Button _back = new(), _next = new(), _cancel = new();
@@ -306,14 +306,28 @@ internal sealed class InstallForm : Form
         _startMenu.Text = "在开始菜单创建快捷方式";
         _startMenu.Checked = true;
         _pawnio.Text = "安装PawnIO（PawnIO通道必备驱动，安装后位于 resources\\pawnio\\ 已安装或想稍后安装可不选）";
+        _defenderExclude.Text = "仅将本安装目录加入 Windows Defender 排除项";
+        _defenderExclude.Checked = false;
         _launch.Text = "安装完成后启动 Co-Volt";
         _launch.Checked = true;
-        foreach (var c in new[] { _desktop, _startMenu, _pawnio, _launch })
+        foreach (var c in new[] { _desktop, _startMenu, _pawnio, _defenderExclude, _launch })
         {
             c.ForeColor = Title;
             c.AutoSize = true;
             c.Margin = UiScale.Pad(0, 0, 24, 8);
         }
+        // Defender 项拆为「单行标题 + 缩进说明」两行：单行 CheckBox 的勾选框与文字由系统
+        // 垂直居中、必然对齐；说明行左缩进对准标题文字起点，避免多行文本与框框错位
+        _defenderExclude.Margin = UiScale.Pad(0, 0, 24, 2);
+        var defenderPanel = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Margin = UiScale.Pad(0, 0, 24, 8) };
+        defenderPanel.Controls.Add(_defenderExclude, 0, 0);
+        defenderPanel.Controls.Add(new Label
+        {
+            Text = "提高冷启动下软件性能，卸载时自动移除，会略微降低该目录防护。",
+            ForeColor = Muted, AutoSize = true,
+            MaximumSize = UiScale.Sz(600, 0),
+            Margin = UiScale.Pad(18, 2, 0, 0),
+        }, 0, 1);
         var checks = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight,
@@ -322,6 +336,7 @@ internal sealed class InstallForm : Form
         checks.Controls.Add(_desktop);
         checks.Controls.Add(_startMenu);
         checks.Controls.Add(_pawnio);
+        checks.Controls.Add(defenderPanel);
         checks.Controls.Add(_launch);
         AddAuto(checks);
         // 用一行吸收剩余高度，避免 AutoSize 行被摊开导致控件间距过大
@@ -457,11 +472,15 @@ internal sealed class InstallForm : Form
             }));
             _status.Text = $"解包完成，共 {count} 个文件；正在创建快捷方式与注册表项…";
             SetProgress(90);
+            bool defenderExcluded = false;
             await Task.Run(() =>
             {
-                InstallerUtil.InstallUninstaller(dir);
+                if (!InstallerUtil.InstallUninstaller(dir))
+                    throw new InvalidOperationException("无法在安装目录内创建 Uninstall.exe，请检查目录权限或安全软件拦截");
                 InstallerUtil.WriteRegistry(dir);
                 InstallerUtil.CreateShortcuts(dir, _desktop.Checked, _startMenu.Checked);
+                if (_defenderExclude.Checked)
+                    defenderExcluded = InstallerUtil.AddDefenderExclusion(dir);
             });
             if (_pawnio.Checked)
             {
@@ -497,7 +516,10 @@ internal sealed class InstallForm : Form
             }
             SetProgress(100);
             _doneInfo.Text = "安装目录：" + dir + "\n共解压 " + count + " 个文件。" +
-                (_pawnio.Checked ? "\n如 PawnIO 安装未完成，可稍后手动运行 resources\\pawnio\\PawnIO_setup.exe。" : "");
+                (_pawnio.Checked ? "\n如 PawnIO 安装未完成，可稍后手动运行 resources\\pawnio\\PawnIO_setup.exe。" : "") +
+                (_defenderExclude.Checked
+                    ? (defenderExcluded ? "\n已将本安装目录加入 Windows Defender 排除项。" : "\n未能自动添加 Windows Defender 排除项，可手动添加。")
+                    : "");
             ShowStep(3);
             if (_launch.Checked)
             {
@@ -516,6 +538,7 @@ internal sealed class InstallForm : Form
                 {
                     InstallerUtil.RemoveShortcuts();
                     InstallerUtil.RemoveRegistry();
+                    InstallerUtil.RemoveGpuPreference(dir);
                 }
             }
             catch { }

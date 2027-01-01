@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using CoVolt.WinUI.Services;
 using CoVolt.WinUI.Views;
 using Microsoft.UI;
@@ -670,6 +671,58 @@ public static class Ui
             return bmp;
         }
         catch { return null; }
+    }
+
+    /// <summary>低优先级预热常用徽章，避免首次滚动时同步创建/解码图片造成顿挫（需在 UI 线程调用）。</summary>
+    public static void WarmupImages(params (string Rel, int Height)[] items)
+    {
+        foreach (var (rel, h) in items)
+            if (!string.IsNullOrEmpty(rel)) LoadImage(rel, h);
+    }
+
+    /// <summary>
+    /// 后台最低优先级顺序预读程序文件，把冷磁盘读与 Defender 首次扫描集中到启动空闲期，
+    /// 避免首次滚动各页面时按需映射 DLL/PNG 造成顿挫。只读文件进系统缓存，不增加进程常驻内存。
+    /// </summary>
+    public static void WarmupDiskCache()
+    {
+        try
+        {
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    Thread.CurrentThread.Priority = ThreadPriority.Lowest;
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    string root = AppContext.BaseDirectory;
+                    var exts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                        { ".dll", ".pri", ".xbf", ".png", ".ico", ".winmd" };
+                    byte[] buf = new byte[65536];
+                    long total = 0;
+                    int count = 0;
+                    foreach (string f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                    {
+                        string rel = Path.GetRelativePath(root, f);
+                        if (rel.StartsWith("config", StringComparison.OrdinalIgnoreCase) ||
+                            rel.StartsWith("logs", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!exts.Contains(Path.GetExtension(f))) continue;
+                        try
+                        {
+                            using var fs = new FileStream(f, FileMode.Open, FileAccess.Read,
+                                FileShare.ReadWrite | FileShare.Delete, 65536, FileOptions.SequentialScan);
+                            int n;
+                            while ((n = fs.Read(buf, 0, buf.Length)) > 0) total += n;
+                            count++;
+                        }
+                        catch { }
+                    }
+                    CoVolt.Core.Interop.AppLog.Write(
+                        $"disk cache warmup: {count} files {total / 1048576}MB in {sw.ElapsedMilliseconds}ms");
+                }
+                catch { }
+            });
+        }
+        catch { }
     }
 
     /// <summary>显示 Win11 风格提示弹窗（不阻塞调用方，异步展示）。</summary>

@@ -149,19 +149,22 @@ internal sealed class UninstallForm : Form
             await Task.Run(() =>
             {
                 InstallerUtil.CloseRunningApp();
+                InstallerUtil.RemoveAutostartTask();
                 InstallerUtil.RemoveShortcuts();
                 InstallerUtil.RemoveRegistry();
                 if (_dir is not null)
                 {
+                    InstallerUtil.RemoveGpuPreference(_dir);
+                    InstallerUtil.RemoveDefenderExclusion(_dir);
                     InstallerUtil.DeleteProgramFiles(_dir, _keepData.Checked);
                     InstallerUtil.ScheduleSelfDelete(_dir);
                 }
             });
             _done = true;
-            _status.Text = "已卸载。" + (_keepData.Checked && _dir is not null ? "配置与日志仍保留在 " + _dir : "")
-                + (_dir is not null && InstallerUtil.HasInstalledUninstaller(_dir)
-                    ? "\n卸载程序文件将在下次重启后自动清理。" : "");
-            _status.ForeColor = Accent;
+            _status.Text = "已卸载。" + (_dir is null ? ""
+                : (_keepData.Checked ? "配置与日志仍保留在 " + _dir + "。" : "")
+                  + "如需彻底删除，可手动删除目录 " + _dir + "（含 Uninstall.exe）。");
+            _status.ForeColor = Body;
             _action.Text = "完成(F)";
             _action.Enabled = true;
             _cancel.Text = "关闭";

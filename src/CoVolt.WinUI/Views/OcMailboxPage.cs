@@ -1056,7 +1056,7 @@ public sealed class OcMailboxPage : PageBase
         {
             var box = p1 == 1 ? _gtRatio : p1 == 2 ? _ringRatio : _gtUnsliceRatio;
             box.IsEnabled = supported;
-            caps.Add($"{(p1 == 1 ? "GT" : p1 == 2 ? "Ring" : "GT Unslice")}：{(supported ? "支持" : "不支持")}");
+            caps.Add($"{(p1 == 1 ? "GT" : p1 == 2 ? "Ring" : "GT Unslice")}：{Loc.Tr(supported ? "支持" : "不支持")}");
             if (supported && readOk) NumSet(box, word & 0xFF);
         }
         _ratioCaps.Text = Loc.Tr("支持状态 ") + string.Join(" / ", caps.Select(Loc.Tr));
