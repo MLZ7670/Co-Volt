@@ -185,30 +185,34 @@ public sealed class VfPage : PageBase
     {
         if (State.Backend is null) { Ui.SetStatus(_status, "驱动未连接", false); return; }
         int domain = Domain();
-        int ok = 0, fail = 0;
-        lock (State.Gate)
+        // 应用不保存时：临时写入的 VF 配置项在结束时快照回滚，避免被之后任意一次 Config.Save() 顺带落盘
+        WithTransientConfig(save, () =>
         {
-            if (State.Backend is null) return;
-            foreach (var row in _rows)
+            int ok = 0, fail = 0;
+            lock (State.Gate)
             {
-                int mv = (int)Math.Round(Ui.NumValue(row.Target));
-                State.Config.Set("VF", $"d{domain}_i{row.Index}", mv, defer: true);
-                var got = ChannelCommands.WriteVfPoint(State.Backend, domain, row.Index, mv);
-                bool good = got is not null && Math.Abs(got.Value - mv) <= 1;
-                row.Result.Text = good ? $"回读 {got} mV" : "写入失败";
-                row.Result.Foreground = Ui.B(good ? "GoodBrush" : "BadBrush");
-                // 应用后回读硬件生效值回填输入框
-                if (got is not null) row.Target.Value = got.Value;
-                if (good) ok++; else fail++;
+                if (State.Backend is null) return;
+                foreach (var row in _rows)
+                {
+                    int mv = (int)Math.Round(Ui.NumValue(row.Target));
+                    State.Config.Set("VF", $"d{domain}_i{row.Index}", mv, defer: true);
+                    var got = ChannelCommands.WriteVfPoint(State.Backend, domain, row.Index, mv);
+                    bool good = got is not null && Math.Abs(got.Value - mv) <= 1;
+                    row.Result.Text = good ? $"回读 {got} mV" : "写入失败";
+                    row.Result.Foreground = Ui.B(good ? "GoodBrush" : "BadBrush");
+                    // 应用后回读硬件生效值回填输入框
+                    if (got is not null) row.Target.Value = got.Value;
+                    if (good) ok++; else fail++;
+                }
             }
-        }
-        if (save)
-        {
-            State.EnableAutoApply();
-            State.Config.Save();
-        }
-        string msg = $"V/F 写入完成：成功 {ok}，失败 {fail}" + (save ? "（已保存）" : "");
-        Ui.SetStatus(_status, msg, fail == 0);
-        App.MainWin?.SetStatus(msg);
+            if (save)
+            {
+                State.EnableAutoApply();
+                State.Config.Save();
+            }
+            string msg = $"V/F 写入完成：成功 {ok}，失败 {fail}" + (save ? "（已保存）" : "");
+            Ui.SetStatus(_status, msg, fail == 0);
+            App.MainWin?.SetStatus(msg);
+        });
     }
 }

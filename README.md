@@ -80,12 +80,12 @@
 | **Co-Volt WinRing0**（默认） | 通用，功能覆盖最全                           | 首次运行把 `WinRing0x64.sys` 释放到 `%ProgramData%\Co-Volt\driver` 并注册内核服务 `CoVoltWinRing0`；全部 MSR / OC Mailbox 读写均可走这条通道。该驱动被微软列为易受攻击驱动，Windows 11 开启「内存完整性」时可能被拦截                                                            |
 | **PawnIO**（备用）           | 兼容安全启动与内存完整性                        | 第三方签名驱动，功能最少：部分模块版本下倍频 / HWP / 限制原因 / 微码读取受限并自动置灰。内核驱动需运行 PawnIO 官方安装包（安装向导可勾选一并安装，或运行随包 `resources\pawnio\PawnIO_setup.exe`），随后在设置页切换并重启                                                                              |
 | **iocbios2 独立通道**        | 8–14 代酷睿（理论值）                      | 与本机已装的原厂调校程序共用同一个 iocbios2 内核服务（`\\.\IOCBIOS2`）；随包附带驱动三件套与仅驱动安装脚本，已有服务时直接复用、不覆盖，干净机器首次使用自动仅注册内核服务，不安装原厂调校程序。与 WinRing0 / PawnIO 互斥、不自动回退，需管理员权限                                                                         |
-| **实验性：IPF 独立通道**         | Ultra 200S / HX（含 Plus），**未做兼容性实测** | 随包附带 IPF 运行库与官方驱动包，首次使用自动仅安装驱动并注册 `ipfsvc` / `ipf_cpu`。支持 PL1 / PL2（平台节点）、IccMax 核心 / 核显、整包 OC Mailbox（AVX、TVB、VccIN 等）、电压 / V/F、单值倍频与 Ring 上限节点；不支持 PL4、Ring Down Bin、SPD / XMP、分核直写与裸 MSR（自动置灰）。不参与自动模式，需在设置页手动选择并重启 |
+| **实验性：IPF 独立通道**         | Ultra 200S / HX（含 Plus），**未做兼容性实测** | 随包附带 IPF 运行库与官方驱动包，首次使用自动仅安装驱动并注册 `ipfsvc` / `ipf_cpu`。支持 PL1 / PL2（平台节点）、IccMax 核心 / 核显、整包 OC Mailbox（AVX、TVB、VccIN 等）、电压 / V/F、单值倍频与 Ring 上限节点；不支持 PL4、Ring Down Bin、SPD / XMP、分核直写与裸 MSR（自动置灰）。需在设置页手动选择并重启生效 |
 | **InpOutX64**（可选，默认关闭）   | 与 MSR 通道无关                          | 仅用于 MMIO 功耗墙（MCHBAR + 0x59A0）、实测外频 BCLK、端口 I/O 与物理内存读写。启用前会弹出未签名内核驱动风险确认；关闭时检测占用并联动关闭实验性 MMIO 写入，即时生效                                                                                                                  |
 
 
 
-* 「自动」模式按 **WinRing0 → PawnIO → iocbios2** 顺序尝试，任一成功即停止；全部失败时「硬件访问」页会显示各通道失败原因。
+* 程序不提供「自动」模式：默认使用 **Co-Volt WinRing0**，其他通道需在「设置 → MSR 数据通道」手动选择并重启生效（旧配置中的 `auto` 会按 `winring0` 处理）；通道打开失败时「硬件访问」页会显示失败原因。
 
 * 各通道功能对照、OC Mailbox 细节与按钮说明详见随包《使用说明》（程序内「设置 → 使用说明」或标题栏「?」）。
 
@@ -286,9 +286,9 @@ C#Co-Voltwinui3/
 | .NET 10 / Windows App SDK         | MIT                 | Microsoft Corporation                                                                |
 | WinRing0x64.sys                   | BSD 风格许可            | 许可全文见 `resources\WinRing0.LICENSE.txt`                                               |
 | InpOutX64（InpOutx64.dll）          | MIT                 | 许可全文见 `resources\InpOut.LICENSE.txt`                                                 |
-| PawnIO（pawnio.dll + IntelMSR.bin） | GPL-2.0 / LGPL-2.1+ | 随包仅附用户态调用库与模块数据；官方安装包位于 `resources\pawnio\PawnIO_setup.exe`，内核驱动由官方安装包安装             |
+| PawnIO（pawnio.dll + IntelMSR.bin + PawnIO_setup.exe） | GPL-2.0 / LGPL-2.1+ | 随包附带用户态调用库、模块数据与官方安装包 `resources\pawnio\PawnIO_setup.exe`（安装向导可勾选一并安装），内核驱动由官方安装包安装；许可全文见 `LICENSES\PawnIO-GPL-2.0.txt`、`LICENSES\IntelMSR-LGPL-2.1.txt` |
 | iocbios2 / IPF                    | Intel 各自许可          | 附带 `resources\iocbios2`、`resources\ipf`，仅用于本机自动注册驱动服务，**请勿对外分发**这些 Intel 专有文件 |
-| Co-Volt                           | GNU GPL v3          | 许可全文见安装向导许可页与 `installer\CoVolt.Setup\GPL-3.0.txt`                                   |
+| Co-Volt                           | GNU GPL v3          | 许可全文见根目录 `LICENSE`（同 `installer\CoVolt.Setup\GPL-3.0.txt`）与安装向导许可页                                   |
 
 ## 致谢
 

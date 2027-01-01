@@ -323,17 +323,22 @@ public sealed class VoltagePage : PageBase
         var targets = new int[6];
         for (int i = 0; i < 6; i++)
             targets[i] = (int)Math.Round(Math.Clamp(Ui.NumValue(_boxes[i]), -1000, 1000));
-        string msg = State.ApplyVoltageFromConfig(silent: false, targets: targets);
-        if (save)
+        // 应用不保存时：ApplyVoltageFromConfig 会临时写 UV 配置项，结束后由快照回滚，
+        // 避免未保存的应用值被之后任意一次 Config.Save() 顺带落盘
+        WithTransientConfig(save, () =>
         {
-            State.EnableAutoApply();
-            State.Config.Save();
-            msg += "（已保存到配置）";
-        }
-        SetStatus(msg, !msg.Contains("失败"));
-        // 应用后回读硬件生效值回填输入框
-        RefreshCurrent(syncTargets: true, detectPerCore: true);
-        App.MainWin?.SetStatus(msg);
+            string msg = State.ApplyVoltageFromConfig(silent: false, targets: targets);
+            if (save)
+            {
+                State.EnableAutoApply();
+                State.Config.Save();
+                msg += "（已保存到配置）";
+            }
+            SetStatus(msg, !msg.Contains("失败"));
+            // 应用后回读硬件生效值回填输入框
+            RefreshCurrent(syncTargets: true, detectPerCore: true);
+            App.MainWin?.SetStatus(msg);
+        });
     }
 
     private (bool Enabled, int Rep, string Snapshot) PerCoreState(int plane)

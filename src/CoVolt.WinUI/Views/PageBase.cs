@@ -33,6 +33,20 @@ public abstract class PageBase : Page
         AttachPage();
     }
 
+    /// <summary>
+    /// 「应用」而不保存（save=false）专用：Apply*FromConfig 需要先把界面值写进共享的内存配置对象再读它写硬件，
+    /// 结束后立即把配置快照还原，避免这些“未保存的应用值”被之后任意一次 Config.Save()
+    /// （设置页开关、换主题/语言、重启、别处应用并保存）顺带落盘。
+    /// save=true 时不做快照回滚，由调用方自行 Save() 落盘。
+    /// </summary>
+    protected void WithTransientConfig(bool save, Action body)
+    {
+        if (save) { body(); return; }
+        string snapshot = State.Config.SnapshotText();
+        try { body(); }
+        finally { State.Config.RestoreSnapshotText(snapshot); }
+    }
+
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);

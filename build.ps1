@@ -107,10 +107,12 @@ if ($Publish -or $PublishDev) {
     if (Test-Path -LiteralPath $srcStage) { Remove-Item -LiteralPath $srcStage -Recurse -Force }
     if (Test-Path -LiteralPath $srcZip) { Remove-Item -LiteralPath $srcZip -Force }
     New-Item -ItemType Directory -Path $srcStage -Force | Out-Null
-    foreach ($f in @("README.md", "build.ps1")) {
+    foreach ($f in @("README.md", "build.ps1", "LICENSE")) {
         $p = Join-Path $root $f
         if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination $srcStage -Force }
     }
+    $licDir = Join-Path $root "LICENSES"
+    if (Test-Path -LiteralPath $licDir) { Copy-Item -LiteralPath $licDir -Destination (Join-Path $srcStage "LICENSES") -Recurse -Force }
     $instDir = Join-Path $root "installer\CoVolt.Setup"
     if (Test-Path -LiteralPath $instDir) {
         $dstInst = Join-Path $srcStage "installer\CoVolt.Setup"

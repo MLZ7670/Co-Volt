@@ -1234,7 +1234,7 @@ public sealed class PowerPage : PageBase
         State.Config.Save();
     }
 
-    private void ApplyPower(bool save)
+    private void ApplyPower(bool save) => WithTransientConfig(save, () =>
     {
         var cfg = State.Config;
         cfg.Set("PL", "pl1", Math.Round(Ui.NumValue(_pl1), 2), defer: true);
@@ -1264,9 +1264,9 @@ public sealed class PowerPage : PageBase
         // 应用后回读硬件生效值回填输入框
         ReadPl();
         RefreshMmio();
-    }
+    });
 
-    private void ApplyIcc(bool save)
+    private void ApplyIcc(bool save) => WithTransientConfig(save, () =>
     {
         if (State.Backend is null) { Ui.SetStatus(_iccStatus, "驱动未连接", false); return; }
         // 与 Python power_mix_power.apply_icc 一致：只写已检测可用的域，不夹带 PL/PL4，
@@ -1296,9 +1296,9 @@ public sealed class PowerPage : PageBase
         if (save) { SaveConfig(); msg += "（已保存）"; }
         Ui.SetStatus(_iccStatus, msg, failCount == 0);
         App.MainWin?.SetStatus(msg);
-    }
+    });
 
-    private void ApplyRatios(bool save)
+    private void ApplyRatios(bool save) => WithTransientConfig(save, () =>
     {
         NormalizePBase();
         var cfg = State.Config;
@@ -1319,7 +1319,7 @@ public sealed class PowerPage : PageBase
         Ui.SetStatus(_ratioStatus, msg.Length > 0 ? msg : "无需修改", msg.Length > 0 && !msg.Contains("失败"));
         App.MainWin?.SetStatus(msg);
         ReadRatios();
-    }
+    });
 
     /// <summary>
     /// 倍频实时防呆（与 Python 版 _ratio_changed / _ecore_changed 一致）：
@@ -1716,7 +1716,7 @@ public sealed class PowerPage : PageBase
         ReadHwp();
     }
 
-    private void ApplyHwp(bool save)
+    private void ApplyHwp(bool save) => WithTransientConfig(save, () =>
     {
         var cfg = State.Config;
         cfg.Set("HWP", "nohwp", _noHwp.IsOn ? 1 : 0, defer: true);
@@ -1750,9 +1750,9 @@ public sealed class PowerPage : PageBase
         App.MainWin?.SetStatus(msg);
         // 应用后回读 HWP/EPB 生效值回填输入框
         ReadHwp();
-    }
+    });
 
-    private void ApplySwitches(bool save)
+    private void ApplySwitches(bool save) => WithTransientConfig(save, () =>
     {
         var cfg = State.Config;
         cfg.Set("SW", "turbo_disable", _turboOff.IsOn ? 1 : 0, defer: true);
@@ -1771,5 +1771,5 @@ public sealed class PowerPage : PageBase
         // 应用后回读开关与 HWP 生效值回填输入框
         ReadSwitches();
         ReadHwp();
-    }
+    });
 }

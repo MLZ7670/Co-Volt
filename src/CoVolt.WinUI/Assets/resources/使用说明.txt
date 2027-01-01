@@ -10,8 +10,9 @@
   WinRing0.LICENSE.txt WinRing0 许可文本
   InpOutx64.dll        InpOutX64 可选组件（随包，默认不加载）
   InpOut.LICENSE.txt   InpOutX64 许可文本
-  pawnio.dll           PawnIO 用户态模块（PawnIO 内核驱动需自行安装）
+  pawnio.dll           PawnIO 用户态模块（PawnIO 内核驱动由随包官方安装包安装）
   IntelMSR.bin         PawnIO IntelMSR 模块数据
+  resources\pawnio\PawnIO_setup.exe  PawnIO 官方安装包（随包附带）
   iocbios2\            iocbios2 驱动三件套与仅驱动安装脚本
   ipf\runtime\         IPF 运行库（ClientApi.dll / XtuProvider.dll / msvcp110.dll / msvcr110.dll）
   ipf\driver\          IPF 官方驱动包（ipf_cpu.inf / cat / sys 等）
@@ -77,7 +78,8 @@ Co-Volt 是一个 Windows 平台的 Intel 处理器 MSR 调校工具（电压偏
   用于读写 MSR。平台兼容性好、读数最快；该驱动被微软列为易受攻击驱动。
 - 独立通道（PawnIO）：运行 PawnIO 官方安装包安装驱动后，在“设置 → MSR 数据通道”
   切换到 PawnIO 并点击“重启以生效”。Windows 11 拦截旧驱动或需要更好的系统兼容性时使用。
-  本软件只带 pawnio.dll / IntelMSR.bin，PawnIO 内核驱动由官方安装包安装。
+  本软件随包附带 pawnio.dll、IntelMSR.bin 与 PawnIO 官方安装包（resources\pawnio\PawnIO_setup.exe），
+  PawnIO 内核驱动由该官方安装包安装（安装向导中可勾选一并安装）。
 - 独立通道（iocbios2）：在设置页选择“iocbios2 独立通道（附带驱动，可自动注册内核服务）”。
   本程序在 resources\iocbios2 随包附带 iocbios2.sys、xtucomponent.cat、xtucomponent.inf
   与仅驱动安装脚本：已有 iocbios2 内核服务时直接启动复用、不覆盖原有驱动；
@@ -91,11 +93,11 @@ Co-Volt 是一个 Windows 平台的 Intel 处理器 MSR 调校工具（电压偏
   msvcp110.dll / msvcr110.dll）、官方驱动包（ipf_cpu.inf / cat / sys 等）与
   Install-Driver.ps1：已有 ipfsvc / ipf_cpu 服务时直接启动复用；干净机器首次使用
   自动调用 pnputil 仅安装 IPF 驱动并注册、启动服务，不安装任何原厂调校程序。
-  缺少运行库或服务时通道打开失败并给出明确提示；该通道不参与自动模式，
+  缺少运行库或服务时通道打开失败并给出明确提示；
   需在设置页手动选择并重启生效。仅支持 IPF 公开的节点功能，裸 MSR 项自动置灰。
   实际可用性取决于处理器是否为 Ultra 200S/HX（含 Plus）、BIOS 是否开放 OCMB、
   IPF 驱动与运行库版本及主板实现。请勿对外分发这些 Intel 文件。
-- 全部失败时硬件访问页会显示各通道的失败原因。
+- 通道打开失败时，硬件访问页会显示失败原因。
 - 端口 I/O 与物理内存访问不由此处的 MSR 通道提供，统一由可选组件 InpOutX64 提供。
 - PawnIO 可在 Windows“应用和功能”里单独卸载。
 
@@ -318,8 +320,9 @@ iocbios2 独立通道：如本机已注册iocbios2内核服务，则与本机已
   许可全文见 resources\WinRing0.LICENSE.txt
 - InpOutX64（InpOutx64.dll）：Copyright (c) 2003-2015 Phil Gibbons，MIT License，
   许可全文见 resources\InpOut.LICENSE.txt
-- PawnIO（pawnio.dll + IntelMSR.bin）：PawnIO 为 GPL-2.0，IntelMSR 模块为 LGPL-2.1+；
-  本程序仅随包附带其用户态调用库与模块数据，PawnIO 内核驱动需用户自行从官方渠道安装
+- PawnIO（pawnio.dll + IntelMSR.bin + PawnIO_setup.exe）：PawnIO 为 GPL-2.0，IntelMSR 模块为 LGPL-2.1+；
+  本程序随包附带其用户态调用库、模块数据与官方安装包（resources\pawnio\PawnIO_setup.exe），
+  PawnIO 内核驱动由该官方安装包安装
 - iocbios2 / IPF：本程序随包附带相关 Intel 驱动与运行库（resources\iocbios2、
   resources\ipf），仅用于本机自动注册驱动服务；相关软件受 Intel 各自许可约束，
   请勿对外分发。本程序与 Intel 无关联
@@ -336,7 +339,7 @@ iocbios2 独立通道：如本机已注册iocbios2内核服务，则与本机已
 - 本软件仅提供软件层面的修改，如导致硬件损坏、数据丢失或违反游戏 / 平台规则，
   后果由使用者自行承担（按“现状”提供、无担保与责任限制）；作者不对使用本程序
   造成的任何后果负责。
-- 本程序不盈利，仅用于研究和学习；软件遵循 GPL 等开放许可，请勿商用。
+- 本程序不盈利，仅用于研究和学习；软件遵循 GNU GPL v3 开放许可（许可全文见安装向导许可页或源码仓库根目录 LICENSE），请勿商用。
 
 联合开发：
   矿场疾风 ｜ DeepSeek-4.1F-1214 ｜ Tencent Hunyuan-Hy4.1-flash

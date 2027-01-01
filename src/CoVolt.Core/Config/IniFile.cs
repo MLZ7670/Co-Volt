@@ -121,7 +121,8 @@ public sealed class IniFile
         SaveTo(Path);
     }
 
-    private void SaveTo(string path)
+    /// <summary>序列化当前所有节与键值（与 Save 写入磁盘的文本一致），供“应用但不保存”时快照内存配置。</summary>
+    public string SnapshotText()
     {
         var sb = new StringBuilder();
         foreach (var section in _sectionOrder)
@@ -131,10 +132,24 @@ public sealed class IniFile
             foreach (var kv in sec) sb.Append(kv.Key).Append(" = ").Append(kv.Value).Append("\r\n");
             sb.Append("\r\n");
         }
+        return sb.ToString();
+    }
+
+    /// <summary>用快照文本整体还原内存中的节/键/值（不写盘、不触发 ConfigReloaded）。</summary>
+    public void RestoreSnapshotText(string snapshot)
+    {
+        _sections.Clear();
+        _sectionOrder.Clear();
+        Load(snapshot);
+    }
+
+    private void SaveTo(string path)
+    {
+        string text = SnapshotText();
         try
         {
             string tmp = path + ".tmp";
-            File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
+            File.WriteAllText(tmp, text, new UTF8Encoding(false));
             File.Move(tmp, path, overwrite: true);
         }
         catch (Exception ex) { try { CoVolt.Core.Interop.AppLog.Write("config save failed: " + path + ": " + ex.Message); } catch { } }
