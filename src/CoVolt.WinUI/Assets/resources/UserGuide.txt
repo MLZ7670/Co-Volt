@@ -10,9 +10,8 @@
   WinRing0.LICENSE.txt WinRing0 license text
   InpOutx64.dll        Optional InpOutX64 component (bundled, not loaded by default)
   InpOut.LICENSE.txt   InpOutX64 license text
-  pawnio.dll           PawnIO user-mode module (the PawnIO kernel driver is installed by the bundled official installer)
+  pawnio.dll           PawnIO user-mode module (the PawnIO kernel driver must be installed separately)
   IntelMSR.bin         PawnIO IntelMSR module data
-  resources\pawnio\PawnIO_setup.exe  PawnIO official installer (bundled)
   iocbios2\            The three iocbios2 driver files and a driver-only install script
   ipf\runtime\         IPF runtime (ClientApi.dll / XtuProvider.dll / msvcp110.dll / msvcr110.dll)
   ipf\driver\          Official IPF driver package (ipf_cpu.inf / cat / sys, etc.)
@@ -87,9 +86,8 @@ English UI switching and tray residency.
   as a vulnerable driver.
 - Standalone backend (PawnIO): install the driver with the official PawnIO installer, then select
   "PawnIO" under Settings → MSR backend and click "Restart to apply". Use it when Windows 11 blocks
-  the old driver or when better system compatibility is needed. This program bundles pawnio.dll,
-  IntelMSR.bin and the official PawnIO installer (resources\pawnio\PawnIO_setup.exe); the PawnIO
-  kernel driver is installed by that installer (the setup wizard can install it for you).
+  the old driver or when better system compatibility is needed. This program only bundles pawnio.dll
+  and IntelMSR.bin; the PawnIO kernel driver is installed by the official installer.
 - Standalone backend (iocbios2): select "iocbios2 standalone backend (bundled driver, automatic kernel
   service registration)" in Settings. This program bundles iocbios2.sys, xtucomponent.cat,
   xtucomponent.inf and a driver-only install script under resources\iocbios2: an existing iocbios2 kernel
@@ -111,7 +109,7 @@ English UI switching and tray residency.
   MSR items are greyed out automatically. Actual availability depends on whether the CPU is Ultra
   200S/HX (incl. Plus), whether BIOS exposes OCMB, and on the IPF driver/runtime version and
   motherboard implementation. Do not redistribute these Intel files.
-- If opening a backend fails, the Hardware Access page lists the failure reason.
+- If all backends fail, the Hardware Access page lists the failure reason for each backend.
 - Port I/O and physical memory access are not provided by these MSR backends; they are provided by
   the optional InpOutX64 component.
 - PawnIO can be uninstalled separately from Windows "Apps & features".
@@ -408,9 +406,9 @@ The main bundled or required components are:
   full text in resources\WinRing0.LICENSE.txt
 - InpOutX64 (InpOutx64.dll): Copyright (c) 2003-2015 Phil Gibbons, MIT License;
   full text in resources\InpOut.LICENSE.txt
-- PawnIO (pawnio.dll + IntelMSR.bin + PawnIO_setup.exe): PawnIO is GPL-2.0 and the IntelMSR module is LGPL-2.1+;
-  this program bundles the user-mode library, module data and the official installer
-  (resources\pawnio\PawnIO_setup.exe); the PawnIO kernel driver is installed by that installer
+- PawnIO (pawnio.dll + IntelMSR.bin): PawnIO is GPL-2.0 and the IntelMSR module is LGPL-2.1+;
+  this program only bundles the user-mode library and module data, and the PawnIO kernel driver
+  must be installed by the user from official channels
 - iocbios2 / IPF: this program bundles the related Intel drivers and runtime
   (resources\iocbios2, resources\ipf) only for local automatic driver service registration; those
   files are governed by Intel's own licenses and must not be redistributed. This program is not

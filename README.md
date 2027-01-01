@@ -286,7 +286,7 @@ C#Co-Voltwinui3/
 | .NET 10 / Windows App SDK         | MIT                 | Microsoft Corporation                                                                |
 | WinRing0x64.sys                   | BSD 风格许可            | 许可全文见 `resources\WinRing0.LICENSE.txt`                                               |
 | InpOutX64（InpOutx64.dll）          | MIT                 | 许可全文见 `resources\InpOut.LICENSE.txt`                                                 |
-| PawnIO（pawnio.dll + IntelMSR.bin + PawnIO_setup.exe） | GPL-2.0 / LGPL-2.1+ | 随包附带用户态调用库、模块数据与官方安装包 `resources\pawnio\PawnIO_setup.exe`（安装向导可勾选一并安装），内核驱动由官方安装包安装；许可全文见 `LICENSES\PawnIO-GPL-2.0.txt`、`LICENSES\IntelMSR-LGPL-2.1.txt` |
+| PawnIO（pawnio.dll + IntelMSR.bin） | GPL-2.0 / LGPL-2.1+ | 随包仅附用户态调用库与模块数据；官方安装包位于 `resources\pawnio\PawnIO_setup.exe`，内核驱动由官方安装包安装             |
 | iocbios2 / IPF                    | Intel 各自许可          | 附带 `resources\iocbios2`、`resources\ipf`，仅用于本机自动注册驱动服务，**请勿对外分发**这些 Intel 专有文件 |
 | Co-Volt                           | GNU GPL v3          | 许可全文见根目录 `LICENSE`（同 `installer\CoVolt.Setup\GPL-3.0.txt`）与安装向导许可页                                   |
 
