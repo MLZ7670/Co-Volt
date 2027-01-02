@@ -926,7 +926,7 @@ public static class MsrAccess
         return (failed, wrote);
     }
 
-    /// <summary>解除 HWP 锁频：清除 P/E 各核 Min/Max/Desired，并同步包级请求；不修改 EPP。</summary>
+    /// <summary>解除 HWP 定频：清除 P/E 各核 Min/Max/Desired，并同步包级请求；不修改 EPP。</summary>
     public static List<int> ReleaseHwpLock(MsrBackendBase backend, IEnumerable<int> pIndices, IEnumerable<int> eIndices, int cpuCount)
     {
         var indices = pIndices.Concat(eIndices).Distinct().ToList();

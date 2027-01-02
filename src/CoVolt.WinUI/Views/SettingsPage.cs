@@ -1114,7 +1114,7 @@ public sealed class SettingsPage : PageBase
         "【各数据通道支持的功能】\n" +
         "· Co-Volt WinRing0（自带，首次运行自动释放并创建 CoVoltWinRing0 服务）\n" +
         "  支持：FIVR 6 域电压偏移读写、PL1/PL2/Tau、PL4、P/E 核倍频、环形总线倍频与最小/最大、环形总线降档、IccMax、V/F 点、\n" +
-        "        C1E / SpeedStep / PROCHOT 偏移 / 时钟调制、HWP（EPP、最小/最大、锁频）、每核频率/温度/负载、封装功耗与温度、限制原因、\n" +
+        "        C1E / SpeedStep / PROCHOT 偏移 / 时钟调制、HWP（EPP、最小/最大、定频）、每核频率/温度/负载、封装功耗与温度、限制原因、\n" +
         "        微码读取（MSR 0x8B）、AVX 倍频偏移与电压保护带、TVB/eTVB/RSR、核显 / 核显非切片 / 环形总线最大倍频、VccIN 电压覆写、\n" +
         "        TVB 温度表、P/E 核分核倍频、P/E 核分核降压与电压覆写\n" +
         "  限制：驱动常驻；Win11 开启“内存完整性（内核隔离）”时可能加载失败，也可能与第三方安全软件冲突\n" +
@@ -1158,7 +1158,7 @@ public sealed class SettingsPage : PageBase
         "[Features supported by each backend]\n" +
         "· Co-Volt WinRing0 (built in; extracted automatically on first run and creates the CoVoltWinRing0 service)\n" +
         "  Supports: FIVR 6-domain voltage offset read/write, PL1/PL2/Tau, PL4, P/E-core ratios, Ring ratio and min/max, Ring Down Bin, IccMax, V/F points,\n" +
-        "        C1E / SpeedStep / PROCHOT offset / clock modulation, HWP (EPP, min/max, ratio lock), per-core frequency/temperature/load, package power and temperature, limit reasons,\n" +
+        "        C1E / SpeedStep / PROCHOT offset / clock modulation, HWP (EPP, min/max, fixed frequency), per-core frequency/temperature/load, package power and temperature, limit reasons,\n" +
         "        microcode read (MSR 0x8B), AVX ratio offsets and voltage guardband, TVB/eTVB/RSR, GT / GT Unslice / Ring max ratios, VccIN voltage override,\n" +
         "        TVB temperature table, P/E per-core ratios, P/E per-core undervolt and voltage override\n" +
         "  Limits: driver stays resident; may fail to load when Windows 11 \"Memory Integrity (Core Isolation)\" is enabled, and may conflict with third-party security software\n" +

@@ -129,17 +129,4 @@ public static class AppLog
             catch { }
         }
     }
-
-    /// <summary>只追加、不随每次启动清空的启动历史（logs\Co-Volt-launch.log），用于诊断开机自启进程是否真的起来了。</summary>
-    public static void History(string text)
-    {
-        try
-        {
-            string logsDir = CoVolt.Core.AppPaths.LogsDir;
-            Directory.CreateDirectory(logsDir);
-            File.AppendAllText(Path.Combine(logsDir, "Co-Volt-launch.log"),
-                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {text}\n", Encoding.UTF8);
-        }
-        catch { }
-    }
 }

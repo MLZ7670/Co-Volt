@@ -58,12 +58,11 @@ public sealed class PowerPage : PageBase
         // 读能力决定显隐，写能力决定启用/只读；通道只读（如 PawnIO 拒绝写入）时所有写入按钮与输入框置灰
         bool ro = State.SettingsReadOnly;
         bool wRatio = !ro && State.Support("write_ratio"), wEcore = !ro && State.Support("write_ecore");
-        bool wRing = !ro && State.Support("write_ring"), hwpReadable = State.Support("hwp_readable");
+        bool wRing = !ro && State.Support("write_ring");
         bool wPl = !ro && State.Support("write_pl");
         // 「不控制 HWP」打开时整模块跳过写入（交由系统控制），仅保留读取 HWP 供查看当前生效值
         bool hwpControl = !_noHwp.IsOn && !ro;
         bool wHwp = hwpControl && State.Support("write_hwp");
-        bool wEpb = hwpControl && State.Support("write_epb");
         bool wIcc = !ro && State.Support("write_icc");
         bool wRingBin = !ro && State.Support("ringbin_writable");
         bool wSw = !ro && (State.Support("switches") || State.Support("write_prochot") || State.Support("tj_writable"));
@@ -81,12 +80,11 @@ public sealed class PowerPage : PageBase
         _btnSavePl.IsEnabled = wPl;
         _btnApplyIcc.IsEnabled = wIcc;
         _btnSaveIcc.IsEnabled = wIcc;
-        _btnReadHwp.IsEnabled = hwpReadable;
+        // 「读取 HWP」的启用态由 SyncHwpLockView 统一设（定频时置灰）
         _btnApplyHwp.IsEnabled = wHwp;
         _btnSaveHwp.IsEnabled = wHwp;
-        _epp.IsEnabled = wHwp; _hMin.IsEnabled = wHwp; _hMax.IsEnabled = wHwp;
-        _epb.IsEnabled = wEpb;
-        _btnApplyEpb.IsEnabled = wEpb;
+        // EPP / HWP Min / HWP Max / EPB 的启用态由 SyncHwpLockView 统一裁决（还要算「HWP 定频」与「不控制 HWP」），
+        // 这里不再直接置 wHwp，否则切页回来时会把刚被 SyncHwpLockView 置灰的四个框又启用。
         _hwpEn.IsEnabled = wHwp; _hwpLock.IsEnabled = wHwp; _lockPlan.IsEnabled = wHwp;
         _keepEpp.IsEnabled = wHwp; _keepHwp.IsEnabled = wHwp;
         _c1e.IsEnabled = hwpControl && State.Support("switches");
@@ -100,6 +98,7 @@ public sealed class PowerPage : PageBase
             ? Visibility.Visible : Visibility.Collapsed;
         _mult.IsEnabled = !ro && State.Support("write_ratio");
         UpdatePlInputsEnabled();
+        SyncHwpLockView();
     }
     private readonly ToggleSwitch _noPl = Ui.Toggle("不控制 PL", false, _ => { });
     private readonly ToggleSwitch _en1 = Ui.Toggle("PL1 使能", true, _ => { });
@@ -127,7 +126,13 @@ public sealed class PowerPage : PageBase
     private int _tickCount;
     private bool _plLocked;
     private bool _pl4Locked;
-    private long _lastKeepTick;
+    // 持续保持 / 定频保持定时器：挂在页面实例上（页面被 _pages 缓存复用，切到别的页面仍继续工作）；
+    // 页面被主题/语言重建后，旧实例的定时器在下一拍发现已不是当前实例便自行停止，不会重复写或泄漏。
+    private static PowerPage? _liveInstance;
+    private readonly DispatcherTimer _keepTimer = new() { Interval = TimeSpan.FromMilliseconds(1000) };
+    private readonly DispatcherTimer _lockKeepTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private long _lastLockTargetTick, _lastLockPlanTick;
+    private int _lockPLevel, _lockELevel;
 
     private readonly List<(string Key, int Domain, NumericBox Box, Slider Slider, TextBlock Status, FrameworkElement Host)> _icc = new();
     private readonly TextBlock _iccStatus = Ui.Muted("");
@@ -143,11 +148,13 @@ public sealed class PowerPage : PageBase
 
     private readonly NumericBox _epp = Ui.Num(128, 0, 255, 1, 0, 116), _hMin = Ui.Num(8, 0, 255, 1, 0, 116), _hMax = Ui.Num(80, 0, 255, 1, 0, 116);
     private readonly NumericBox _lockP = Ui.Num(0, 0, 85, 1, 0, unit: "×"), _lockE = Ui.Num(0, 0, 85, 1, 0, unit: "×"), _epb = Ui.Num(0, 0, 15, 1, 0, 116);
+    // HWP 卡片四个字段（EPP / HWP Min / HWP Max / EPB）的标签：定频时在这些标签上追加「（已锁定）」
+    private TextBlock? _eppLabel, _hMinLabel, _hMaxLabel, _epbLabel;
     private readonly ToggleSwitch _hwpEn = Ui.Toggle("启用 HWP", false, _ => { });
     private readonly ToggleSwitch _c1e = Ui.Toggle("C1E", false, _ => { });
     private readonly ToggleSwitch _speedStep = Ui.Toggle("SpeedStep (EIST)", true, _ => { });
     private readonly ToggleSwitch _lockPlan = Ui.Toggle("锁电源计划最小状态 100%", false, _ => { });
-    private readonly ToggleSwitch _hwpLock = Ui.Toggle("HWP 锁频", false, _ => { });
+    private readonly ToggleSwitch _hwpLock = Ui.Toggle("HWP 定频", false, _ => { });
     private readonly TextBlock _hwpLockTarget = Ui.Muted("", 12);
     private readonly TextBlock _hwpStatus = Ui.Muted("");
     private readonly ToggleSwitch _noHwp = Ui.Toggle("不控制 HWP", false, _ => { });
@@ -176,6 +183,11 @@ public sealed class PowerPage : PageBase
     {
         _hwpEn.Toggled += (_, _) => SyncHwpLockView();
         _hwpLock.Toggled += (_, _) => OnHwpLockToggled();
+        _liveInstance = this;
+        _keepTimer.Tick += (_, _) => OnKeepTimerTick(_keepTimer, OnKeepTick);
+        _lockKeepTimer.Tick += (_, _) => OnKeepTimerTick(_lockKeepTimer, OnLockKeepTick);
+        _keepTimer.Start();
+        _lockKeepTimer.Start();
         var root = Ui.V(0);
         root.Children.Add(Ui.PageTitle("功耗与散热"));
 
@@ -218,8 +230,18 @@ public sealed class PowerPage : PageBase
         PutMsr(Ui.ToggleRow(_en2), 2, 1);
         PutMsr(Ui.ToggleRow(_plLock), 2, 2);
         msrPanel.Children.Add(msrGrid);
-        _noPl.Toggled += (_, _) => UpdatePlInputsEnabled();
-        _plLock.Toggled += (_, _) => UpdatePlInputsEnabled();
+        _noPl.Toggled += (_, _) =>
+        {
+            // 立即落盘（同「不控制 HWP」）：否则切页回来时 LoadConfig 按配置旧值把开关复位，PL 输入框随之解锁可编辑
+            State.Config.Set("PL", "nopl", _noPl.IsOn ? 1 : 0);
+            UpdatePlInputsEnabled();
+        };
+        _plLock.Toggled += (_, _) =>
+        {
+            // 立即落盘：保持勾选状态与 PL 输入禁用态，避免切页回来后 LoadConfig 把「锁定 PL」复位成未勾选
+            State.Config.Set("PL", "lock", _plLock.IsOn ? 1 : 0);
+            UpdatePlInputsEnabled();
+        };
         _pl1.ValueChanged += (_, _) => UpdatePlInputsEnabled();
         _pl2.ValueChanged += (_, _) => UpdatePlInputsEnabled();
         _pl1.TextEdited += (_, _) => UpdatePlInputsEnabled();
@@ -538,6 +560,10 @@ public sealed class PowerPage : PageBase
         var hMinField = Field("HWP Min", _hMin);
         var hMaxField = Field("HWP Max", _hMax);
         var epbField = Field("EPB (0-15)", _epb);
+        _eppLabel = (TextBlock)eppField.Children[0];
+        _hMinLabel = (TextBlock)hMinField.Children[0];
+        _hMaxLabel = (TextBlock)hMaxField.Children[0];
+        _epbLabel = (TextBlock)epbField.Children[0];
         if (State.Support("hwp"))
         {
             PutCell(eppField, 0, 0); PutCell(hMinField, 1, 0);
@@ -575,8 +601,8 @@ public sealed class PowerPage : PageBase
         hwpBtns.Children.Add(_btnSaveHwp);
         hwpBtns.Children.Add(_btnApplyEpb);
         // 三条说明放按钮上方
-        var hwpNote1 = Ui.Muted("关闭HWP锁频时，建议先点击读取再点击应用", 11.5);
-        var hwpNote2 = Ui.Muted("注：锁定倍频前请确认 CPU 支持 HWP；部分寄存器需要解锁字段。", 11.5);
+        var hwpNote1 = Ui.Muted("关闭HWP定频时，建议先点击读取再点击应用", 11.5);
+        var hwpNote2 = Ui.Muted("注：开启定频前请确认 CPU 支持 HWP；部分寄存器需要解锁字段。", 11.5);
         hwpBody.Children.Add(_hwpStatus);
         hwpBody.Children.Add(hwpNote1);
         hwpBody.Children.Add(hwpNote2);
@@ -756,9 +782,19 @@ public sealed class PowerPage : PageBase
         }
     }
 
+    /// <summary>与 SyncHwpLockView 一致的「定频生效中」判定，供回读等路径提前拦截。</summary>
+    private bool HwpLockOn()
+    {
+        bool hwpControl = !State.SettingsReadOnly && !_noHwp.IsOn && State.Support("write_hwp");
+        return hwpControl && _hwpEn.IsOn && _hwpLock.IsOn;
+    }
+
     private void ReadHwp()
     {
         if (State.Backend is null) return;
+        // 定频期间回读是竞态的：Windows PPM 会在两次保底写入的间隙把 EPP/Min 改回系统瞬时值，
+        // 回读会把已锁定的输入框展示冲掉——此时改为重新断言定频展示值，状态行保持定频信息不变。
+        if (HwpLockOn()) { SyncHwpLockView(); return; }
         lock (State.Gate)
         {
             var h = State.HasHwp ? MsrAccess.ReadHwp(State.Backend) : null;
@@ -804,29 +840,92 @@ public sealed class PowerPage : PageBase
         }
     }
 
-    public override void OnSample(CoVolt.Core.Sampling.Sample sample)
+    private void OnKeepTimerTick(DispatcherTimer timer, Action tick)
+    {
+        if (!ReferenceEquals(_liveInstance, this))
+        {
+            timer.Stop();
+            return;
+        }
+        tick();
+    }
+
+    /// <summary>
+    /// 每 1 秒的「持续保持」：非定频时按界面输入框写 EPP / HWP Min·Max；定频时跳过 HWP/EPP
+    /// （定频期间由 250ms 的 OnLockKeepTick 写定频目标，避免这里按界面里的系统读数值把定频冲掉）。
+    /// </summary>
+    private void OnKeepTick()
     {
         if (!_keepEpp.IsOn && !_keepHwp.IsOn && !_keepMult.IsOn) return;
-        long now = Environment.TickCount64;
-        if (now - _lastKeepTick < 1000) return;
-        _lastKeepTick = now;
         var b = State.Backend;
         if (b is null) return;
         lock (State.Gate)
         {
             if (State.Backend is null) return;
-            if (_keepEpp.IsOn)
-                MsrAccess.WriteEpp(State.Backend, (int)Math.Round(Ui.NumValue(_epp)), State.Sampler?.CpuCount ?? Environment.ProcessorCount);
-            if (_keepHwp.IsOn)
-                MsrAccess.WriteHwpRequest(State.Backend,
-                    hmin: (int)Math.Round(Ui.NumValue(_hMin)), hmax: (int)Math.Round(Ui.NumValue(_hMax)),
-                    cpuCount: State.Sampler?.CpuCount ?? Environment.ProcessorCount);
+            if (!_hwpLock.IsOn)
+            {
+                if (_keepEpp.IsOn)
+                    MsrAccess.WriteEpp(State.Backend, (int)Math.Round(Ui.NumValue(_epp)), State.Sampler?.CpuCount ?? Environment.ProcessorCount);
+                if (_keepHwp.IsOn)
+                    MsrAccess.WriteHwpRequest(State.Backend,
+                        hmin: (int)Math.Round(Ui.NumValue(_hMin)), hmax: (int)Math.Round(Ui.NumValue(_hMax)),
+                        cpuCount: State.Sampler?.CpuCount ?? Environment.ProcessorCount);
+            }
             if (_keepMult.IsOn)
             {
                 int m = (int)Math.Round(Ui.NumValue(_mult));
                 if (m >= 8) MsrAccess.SetPerfCtl(State.Backend, m);
             }
         }
+    }
+
+    /// <summary>
+    /// HWP 定频保持（每 250ms）：这是「保底」不是「封顶」——只把每核 HWP_REQUEST 的 min（下限）钉在
+    /// 倍频表最后一档（全核睿频，如 P 48X / E 37X），不改 max / desired，也不改倍频档位上限表：
+    /// 轻载时不会再掉到 798MHz，至少按全核睿频跑；有负载时 Windows 仍可按单/双核睿频（如 52X）向上 boost。
+    /// 同时维持 EPP=0，并每 5 秒确认电源计划最小处理器状态=100%。
+    /// </summary>
+    private void OnLockKeepTick()
+    {
+        if (!_hwpLock.IsOn || !_hwpEn.IsOn || !State.HasHwp || !State.Support("hwp_readable")) return;
+        var b = State.Backend;
+        if (b is null) return;
+        lock (State.Gate)
+        {
+            if (State.Backend is null) return;
+            var pIdx = State.Sampler?.PIndices ?? Enumerable.Range(0, State.Sampler?.CpuCount ?? Environment.ProcessorCount).ToList();
+            var eIdx = State.Sampler?.EIndices ?? new List<int>();
+            long now = Environment.TickCount64;
+            if (now - _lastLockTargetTick >= 1000 || (_lockPLevel == 0 && _lockELevel == 0))
+            {
+                _lastLockTargetTick = now;
+                var (pv, ev, _, _, _, _) = LockTargets();
+                _lockPLevel = pv; _lockELevel = ev;
+            }
+            // Windows PPM 会时不时把 min 改回 0，所以 250ms 抢写一次下限；max/desired 原样保留（min 字段以外的位不动）
+            if (_lockPLevel > 0)
+                WriteHwpFloor(b, pIdx, _lockPLevel);
+            if (_lockELevel > 0)
+                WriteHwpFloor(b, eIdx, _lockELevel);
+            MsrAccess.WriteHwpRequest(b, epp: 0, indices: pIdx.Concat(eIdx).ToList());
+            MsrAccess.WriteHwpPkgRequest(b, epp: 0);
+            if (now - _lastLockPlanTick >= 5000)
+            {
+                _lastLockPlanTick = now;
+                try
+                {
+                    if (CoVolt.Core.Hardware.PowerPlan.GetMinState() != 100) CoVolt.Core.Hardware.PowerPlan.SetMinState(100);
+                }
+                catch { }
+            }
+        }
+    }
+
+    /// <summary>只写 HWP_REQUEST 的 min（下限）字段，max/desired/EPP 原样保留。</summary>
+    private static void WriteHwpFloor(CoVolt.Core.MsrBackendBase backend, List<int> indices, int floorLevel)
+    {
+        if (indices.Count == 0 || floorLevel <= 0) return;
+        MsrAccess.WriteHwpRequest(backend, hmin: floorLevel, indices: indices);
     }
 
     private void LoadConfig()
@@ -1501,7 +1600,7 @@ public sealed class PowerPage : PageBase
         body.Children.Add(grid);
     }
 
-    // ---------------- HWP 锁频联动（对应 Python power_mix_hwp.py） ----------------
+    // ---------------- HWP 定频联动（对应 Python power_mix_hwp.py） ----------------
 
     private static int RatioToHwpLevel(int ratio, int highest, int maxRatio)
     {
@@ -1515,7 +1614,7 @@ public sealed class PowerPage : PageBase
         return (int)Math.Round(level * (double)maxRatio / highest, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>锁频目标：P 核取倍频表最后一档（全核睿频），E 核取 E 核倍频；倍频→性能级别按硬件端点反推比例因子。</summary>
+    /// <summary>定频目标：P 核取倍频表最后一档（全核睿频），E 核取 E 核倍频；倍频→性能级别按硬件端点反推比例因子。</summary>
     private (int PLevel, int ELevel, int PHighest, int EHighest, int PMaxRatio, int EMaxRatio) LockTargets()
     {
         int pRatio = _pBoxes.Count > 0 ? (int)Math.Round(Ui.NumValue(_pBoxes[^1])) : 0;
@@ -1544,27 +1643,48 @@ public sealed class PowerPage : PageBase
         return (pLevel, eLevel, pH, eH, pMax, eMax);
     }
 
-    /// <summary>锁频开启时把 EPP / HWP Min / HWP Max / EPB 四个框置灰（不改 UI 值），并显示锁频目标倍频。</summary>
+    /// <summary>
+    /// EPP / HWP Min / HWP Max / EPB 启用态的唯一裁决处（ApplySupportVisibility、LoadConfig、_hwpEn.Toggled、_noHwp.Toggled
+    /// 等都会调用）：可写、可读、未开「不控制 HWP」、且「HWP 定频」开启时一并置灰。两处规则统一，切页回来不会把已置灰的框又启用。
+    /// </summary>
     private void SyncHwpLockView()
     {
-        bool hwpCap = State.Support("hwp");
         bool readable = !State.SupportMap.TryGetValue("hwp_readable", out bool r) || r;
-        bool enabled = hwpCap && _hwpEn.IsOn;
+        bool hwpControl = !State.SettingsReadOnly && !_noHwp.IsOn && State.Support("write_hwp");
+        bool enabled = hwpControl && _hwpEn.IsOn;
         bool lockOn = enabled && _hwpLock.IsOn;
         _hwpLockTarget.Visibility = lockOn ? Visibility.Visible : Visibility.Collapsed;
+        // 定频时四个字段标签追加「（已锁定）」，输入框显示实际写入的设定值
+        SetHwpFieldLabel(_eppLabel, "EPP (0-255)", lockOn);
+        SetHwpFieldLabel(_hMinLabel, "HWP Min", lockOn);
+        SetHwpFieldLabel(_hMaxLabel, "HWP Max", lockOn);
+        SetHwpFieldLabel(_epbLabel, "EPB (0-15)", lockOn);
         foreach (var box in new[] { _epp, _hMin, _hMax })
-            box.IsEnabled = enabled && readable && !lockOn && !State.SettingsReadOnly;
-        bool epbOk = !State.SettingsReadOnly && State.Support("epb") && State.Support("write_epb") && !lockOn;
+            box.IsEnabled = enabled && readable && !lockOn;
+        bool epbOk = !State.SettingsReadOnly && !_noHwp.IsOn && State.Support("epb") && State.Support("write_epb") && !lockOn;
         _epb.IsEnabled = epbOk;
         _btnApplyEpb.IsEnabled = epbOk;
+        // 定频期间「读取 HWP」置灰：读取会把输入框改成系统实时值、与定频展示冲突（关闭定频时自动读取恢复）
+        _btnReadHwp.IsEnabled = State.Support("hwp_readable") && !lockOn;
         if (!lockOn) { _hwpLockTarget.Text = ""; return; }
         var (pVal, eVal, pH, eH, pMax, eMax) = LockTargets();
+        // 输入框同步为实际写入的设定值：EPP=0、EPB=0、HWP Min=P 核保底档（Max 未被修改，保持原值）
+        _epp.Value = 0;
+        _epb.Value = 0;
+        if (pVal > 0) _hMin.Value = pVal;
         var parts = new List<string>();
-        if (pVal > 0) parts.Add($"P核{HwpLevelToRatio(pVal, pH, pMax)} X");
-        if (eVal > 0) parts.Add($"E核{HwpLevelToRatio(eVal, eH, eMax)} X");
+        if (pVal > 0) parts.Add($"P核{HwpLevelToRatio(pVal, pH, pMax)}X");
+        if (eVal > 0) parts.Add($"E核{HwpLevelToRatio(eVal, eH, eMax)}X");
         _hwpLockTarget.Text = Loc.Pick(
-            parts.Count > 0 ? "锁频目标：" + string.Join("/", parts) : "锁频目标：无（倍频为 0）",
-            parts.Count > 0 ? "Lock target: " + string.Join("/", parts) : "Lock target: None (ratio 0)");
+            parts.Count > 0 ? "定频目标：" + string.Join("/", parts) + "（可向上睿频）" : "定频目标：无（倍频为 0）",
+            parts.Count > 0 ? "Fixed-frequency target: " + string.Join("/", parts) + " (can boost higher)" : "Fixed-frequency target: none (ratio 0)");
+    }
+
+    /// <summary>字段标签追加/移除「（已锁定）」后缀。</summary>
+    private void SetHwpFieldLabel(TextBlock? label, string baseText, bool locked)
+    {
+        if (label is null) return;
+        label.Text = baseText + (locked ? Loc.Pick("（已锁定）", " (locked)") : "");
     }
 
     private void OnHwpLockToggled()
@@ -1595,7 +1715,7 @@ public sealed class PowerPage : PageBase
         ApplyHwpLockPreset(on);
     }
 
-    /// <summary>锁频开关立即生效：开=min=max=目标 + EPP=0 + 电源计划 100%；关=放开 HWP 请求并自动读取稳定值。</summary>
+    /// <summary>定频开关立即生效：开=min=max=目标 + EPP=0 + 电源计划 100%；关=放开 HWP 请求并自动读取稳定值。</summary>
     private void ApplyHwpLockPreset(bool on)
     {
         var cfg = State.Config;
@@ -1603,7 +1723,7 @@ public sealed class PowerPage : PageBase
         cfg.Set("HWP", "lock_plan", on ? 1 : 0, defer: true);
         cfg.Set("HWP", "keep", on ? 1 : 0, defer: true);
         cfg.Set("HWP", "keep_minmax", on ? 1 : 0, defer: true);
-        cfg.Save(); // 先落盘锁频开关状态（关锁分支后续无配置写入）
+        cfg.Save(); // 先落盘定频开关状态（关闭分支后续无配置写入）
         var b = State.Backend;
         if (b is null || !State.HasHwp) return;
         var pIdx = State.Sampler?.PIndices ?? Enumerable.Range(0, State.Sampler?.CpuCount ?? Environment.ProcessorCount).ToList();
@@ -1611,6 +1731,10 @@ public sealed class PowerPage : PageBase
         if (on)
         {
             var (pVal, eVal, _, _, _, _) = LockTargets();
+            // 定频保持定时器（250ms）从这里缓存的目标级别开始写
+            _lockPLevel = pVal; _lockELevel = eVal;
+            _lastLockTargetTick = Environment.TickCount64;
+            _lastLockPlanTick = Environment.TickCount64;
             int pRatio = _pBoxes.Count > 0 ? (int)Math.Round(Ui.NumValue(_pBoxes[^1])) : 0;
             int eRatio = _eBoxes.Count > 0 ? (int)Math.Round(Ui.NumValue(_eBoxes[^1])) : 0;
             cfg.Set("HWP", "lock_p", pRatio, defer: true);
@@ -1620,23 +1744,30 @@ public sealed class PowerPage : PageBase
             cfg.Set("HWP", "c1e", 0, defer: true);
             cfg.Set("HWP", "speedstep", 1, defer: true);
             cfg.Set("HWP", "hwp_en", 1, defer: true);
-            cfg.Save(); // 锁频预设写入后立即落盘
+            cfg.Save(); // 定频预设写入后立即落盘
             string status;
             lock (State.Gate)
             {
                 try
                 {
                     bool planOk = CoVolt.Core.Hardware.PowerPlan.SetMinState(100);
-                    var (failed, _) = MsrAccess.WriteHwpLock(b, pVal, eVal, pIdx, eIdx, epp: 0);
+                    // 先确保 HWP 真正启用（0x770 bit0），否则 HWP_REQUEST 写了也不生效
+                    MsrAccess.SetHwpEnabled(b, true);
+                    // 只钉下限（min=全核睿频档），max/desired 不动：轻载保底全核睿频，向上睿频不受影响
+                    if (pVal > 0) WriteHwpFloor(b, pIdx, pVal);
+                    if (eVal > 0) WriteHwpFloor(b, eIdx, eVal);
+                    MsrAccess.WriteHwpRequest(b, epp: 0, indices: pIdx.Concat(eIdx).ToList());
                     MsrAccess.WriteHwpPkgRequest(b, epp: 0);
                     MsrAccess.SetC1e(b, false);
                     MsrAccess.SetSpeedStep(b, true);
                     MsrAccess.SetEpb(b, 0);
+                    string pTxt = pRatio > 0 ? pRatio + "X" : "-";
+                    string eTxt = eRatio > 0 ? eRatio + "X" : "-";
                     status = Loc.Pick(
-                        $"HWP 锁频已开启：P {pVal} / E {eVal}（min=max，{(planOk ? "电源计划=100%" : "电源计划设置失败")}{(failed.Count > 0 ? $"，失败 {failed.Count} 核" : "")}）",
-                        $"HWP lock enabled: P {pVal} / E {eVal} ({(planOk ? "plan=100%" : "plan failed")})");
+                        $"HWP 定频已开启：保底下限 P {pTxt} / E {eTxt}（轻载不低于全核睿频，可向上睿频；{(planOk ? "电源计划=100%" : "电源计划设置失败")}）",
+                        $"HWP fixed frequency enabled: floor P {pTxt} / E {eTxt} (won't drop below all-core turbo, can boost higher; {(planOk ? "plan=100%" : "plan failed")})");
                 }
-                catch (Exception ex) { status = Loc.Pick("HWP 锁频失败：" + ex.Message, "HWP lock failed: " + ex.Message); }
+                catch (Exception ex) { status = Loc.Pick("HWP 定频失败：" + ex.Message, "HWP fixed frequency failed: " + ex.Message); }
             }
             Ui.SetStatus(_hwpStatus, status, !status.Contains("失败") && !status.Contains("failed"));
         }
@@ -1646,13 +1777,13 @@ public sealed class PowerPage : PageBase
             {
                 try
                 {
-                    MsrAccess.WriteHwpRequest(b, hmin: 0, hmax: 255, desired: 0, indices: pIdx.Concat(eIdx).ToList());
-                    MsrAccess.WriteHwpPkgRequest(b, hmin: 0, hmax: 255, desired: 0);
+                    // 放开下限：把 min 清回 0（max/desired 本就没被改，不需要还原倍频上限表）
+                    MsrAccess.WriteHwpRequest(b, hmin: 0, indices: pIdx.Concat(eIdx).ToList());
                 }
                 catch { }
             }
             State.RestorePowerPlan();
-            Ui.SetStatus(_hwpStatus, Loc.Pick("HWP 锁频已关闭：HWP 请求已放开、电源计划已恢复，正在读取当前值", "HWP lock disabled: released, restoring power plan and reading"), true);
+            Ui.SetStatus(_hwpStatus, Loc.Pick("HWP 定频已关闭：频率下限已放开、电源计划已恢复，正在读取当前值", "HWP fixed frequency disabled: frequency floor released, restoring power plan and reading"), true);
             _autoReadTries = 0;
             _autoReadStreak = 0;
             _autoReadPrev = null;
@@ -1660,7 +1791,7 @@ public sealed class PowerPage : PageBase
         }
     }
 
-    /// <summary>关锁频后自动读取硬件当前值：跳过 min&lt;=1 的放开过渡态，连续 2 次 min/max 一致才算稳定，最多 8 轮。</summary>
+    /// <summary>关定频后自动读取硬件当前值：跳过 min&lt;=1 的放开过渡态，连续 2 次 min/max 一致才算稳定，最多 8 轮。</summary>
     private async Task AutoReadAfterUnlockAsync()
     {
         for (int i = 0; i < 8; i++)

@@ -119,7 +119,7 @@ English UI switching and tray residency.
 ● Co-Volt WinRing0 (default, most complete feature coverage)
   Supports: FIVR 6-domain voltage offset read/write, PL1/PL2/Tau, PL4, P/E-core ratios, Ring ratio
         and min/max, Ring Down Bin, IccMax, V/F points, C1E / SpeedStep / PROCHOT offset, clock
-        modulation, HWP (EPP, min/max, ratio lock), per-core frequency/temperature/load, package
+        modulation, HWP (EPP, min/max, fixed frequency), per-core frequency/temperature/load, package
         power/temperature, limit reasons, microcode read (MSR 0x8B), AVX ratio offsets and voltage
         guardband, TVB/eTVB/RSR, GT / GT Unslice / Ring max ratios, VccIN voltage override, TVB
         temperature table, P/E per-core ratios, P/E per-core undervolt and voltage override.
@@ -317,7 +317,7 @@ Next time Co-Volt starts, the driver is reloaded on demand and readings resume.
 6.2 Automatic skipping on restricted backends (important)
 - When starting with a restricted backend such as PawnIO, iocbios2 or experimental IPF, reading the
   configuration skips items the backend cannot write: ratio bins, Ring, E-core ratios, HWP (EPP /
-  limits / ratio lock), C1E / SpeedStep, EPB, PROCHOT offset and TjMax. This avoids showing values
+  limits / fixed frequency), C1E / SpeedStep, EPB, PROCHOT offset and TjMax. This avoids showing values
   that look valid but cannot actually be written to hardware.
 - Saving (Apply and save, or Save settings) skips those items as well, so defaults under a restricted
   backend never overwrite ratios or HWP parameters tuned under WinRing0; start again under WinRing0

@@ -460,6 +460,24 @@ internal sealed class InstallForm : Form
             return;
         }
 
+        // 安装前检查是否正在运行 Co-Volt（含托盘后台进程）：询问是否关闭，避免程序文件被占用/安装后旧进程仍在跑
+        if (InstallerUtil.IsAppRunning())
+        {
+            var answer = MessageBox.Show(this,
+                "检测到 Co-Volt 正在运行。\n\n安装前需要先关闭正在运行的程序（包括最小化到托盘的后台进程）。\n是否关闭正在运行的 Co-Volt 并继续安装？",
+                "Co-Volt 安装程序", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+            if (answer != DialogResult.Yes) return;
+            InstallerUtil.CloseRunningApp();
+            for (int i = 0; i < 20 && InstallerUtil.IsAppRunning(); i++) System.Threading.Thread.Sleep(150);
+            if (InstallerUtil.IsAppRunning())
+            {
+                MessageBox.Show(this,
+                    "未能自动关闭正在运行的 Co-Volt。\n请先在托盘图标上右键选择退出（或在任务管理器中结束 Co-Volt.exe）后，再点击“安装”。",
+                    "Co-Volt 安装程序", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+
         _busy = true;
         ShowStep(2);
         _status.Text = "正在解压到 " + dir + " …";

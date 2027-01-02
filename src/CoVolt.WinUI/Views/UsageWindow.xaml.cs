@@ -57,7 +57,7 @@ public sealed partial class UsageWindow : Window
             "2. CPU 监测：每核（P/E）频率、负载、温度、电压；封装功耗（PP0/PP1）、Ring、BCLK、微码；核心 / 核显 / 环形限制原因。\n" +
             "3. 电压偏移：FIVR 6 个电源域（plane0..5）偏移，数字输入支持 -1000 ~ +1000 mV、步进 1 mV，写入 MSR 0x150 并回读校验；每核心偏移实时回读。\n" +
             "4. 功耗与散热：PL1/PL2/Tau（MSR 0x610，可锁定）、PL4、MMIO 功耗墙（0x59A0）、P 核分档倍频（0x1AD/0x1AE）、\n" +
-            "   Ring 最小/最大与 Ring Down Bin、E 核分档倍频（0x650/0x651）、HWP / EPP / 范围 / 锁频 / EPB / 电源计划、\n" +
+            "   Ring 最小/最大与 Ring Down Bin、E 核分档倍频（0x650/0x651）、HWP / EPP / 范围 / 定频 / EPB / 电源计划、\n" +
             "   C1E / SpeedStep、Turbo / BD PROCHOT / C-State / 时钟调制 / PROCHOT 偏移 / TjMax、IccMax（6 域）、PERF_CTL。\n" +
             "5. V/F 曲线：P 核（domain 0）/ Ring（domain 2）/ E 核（domain 5）各 V/F 点偏移读取与写入（OC Mailbox 0x10/0x11）。\n" +
             "6. OC Mailbox：AVX2/AVX-512/TMUL 倍频偏移与电压保护带、TVB/eTVB/RSR 开关、GT/Unslice/Ring 最大倍频、VccIN、\n" +
@@ -91,7 +91,7 @@ public sealed partial class UsageWindow : Window
         "2. CPU Monitor: per-core (P/E) frequency, load, temperature, voltage; package power (PP0/PP1), Ring, BCLK, microcode; Core / Gfx / Ring limit reasons.\n" +
         "3. Voltage Offsets: FIVR offsets for 6 power domains (plane0..5), numeric input -1000 to +1000 mV in 1 mV steps, written via MSR 0x150 with readback verification; per-core offsets read back live.\n" +
         "4. Power & Thermals: PL1/PL2/Tau (MSR 0x610, lockable), PL4, MMIO power limit (0x59A0), P-core ratio groups (0x1AD/0x1AE),\n" +
-        "   Ring min/max and Ring Down Bin, E-core ratio groups (0x650/0x651), HWP / EPP / range / ratio lock / EPB / power plan,\n" +
+        "   Ring min/max and Ring Down Bin, E-core ratio groups (0x650/0x651), HWP / EPP / range / fixed frequency / EPB / power plan,\n" +
         "   C1E / SpeedStep, Turbo / BD PROCHOT / C-State / Clock Modulation / PROCHOT offset / TjMax, IccMax (6 domains), PERF_CTL.\n" +
         "5. V/F Curve: read and write V/F point offsets for P-core (domain 0) / Ring (domain 2) / E-core (domain 5) via OC Mailbox 0x10/0x11.\n" +
         "6. OC Mailbox: AVX2/AVX-512/TMUL ratio offsets and voltage guardbands, TVB/eTVB/RSR switches, GT/Unslice/Ring max ratios, VccIN,\n" +

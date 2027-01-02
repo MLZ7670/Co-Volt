@@ -104,7 +104,7 @@ Co-Volt 是一个 Windows 平台的 Intel 处理器 MSR 调校工具（电压偏
 ● Co-Volt WinRing0（默认，功能覆盖最全）
   支持：FIVR 6 域电压偏移读写、PL1/PL2/Tau、PL4、P/E 核倍频、环形总线倍频与最小/最大、
         环形总线降档、IccMax、V/F 点、C1E / SpeedStep / PROCHOT 偏移、时钟调制、
-        HWP（EPP、最小/最大、锁频）、每核频率/温度/负载、封装功耗/温度、限制原因、
+        HWP（EPP、最小/最大、定频）、每核频率/温度/负载、封装功耗/温度、限制原因、
         微码读取（MSR 0x8B），以及 AVX 倍频偏移与电压保护带、TVB/eTVB/RSR、
         核显 / 核显非切片 / 环形总线最大倍频、VccIN 电压覆写、TVB 温度表、
         P/E 核分核倍频、P/E 核分核降压与电压覆写。
@@ -249,7 +249,7 @@ iocbios2 独立通道：如本机已注册iocbios2内核服务，则与本机已
 
 6.2 通道受限时自动跳过（重要）
 - 用 PawnIO、iocbios2 或实验性 IPF 这类受限通道启动时，读取配置会跳过“当前通道写不进去”的项：
-  倍频分档、环形总线、E 核倍频、HWP（EPP / 范围 / 锁频）、C1E / SpeedStep、EPB、
+  倍频分档、环形总线、E 核倍频、HWP（EPP / 范围 / 定频）、C1E / SpeedStep、EPB、
   PROCHOT 偏移、TjMax。这样一来界面上不会出现“显示有值、其实写不进硬件”的假象。
 - 保存（应用并保存或保存配置）时同样跳过这些项，所以不会用受限通道下的默认值把你在
   WinRing0 下调好的倍频、HWP 参数覆盖掉；切回 WinRing0 启动即可原样读回。

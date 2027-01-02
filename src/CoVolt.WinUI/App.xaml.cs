@@ -58,7 +58,6 @@ public partial class App : Application
         AppLog.Init(AppContext.BaseDirectory, reset: false);
         AppLog.Write("winui start " + string.Join(" ", argv));
         AppLog.Write("startup t0: OnLaunched begin");
-        AppLog.History($"launch pid={Environment.ProcessId} args=[{string.Join(" ", argv)}]");
         try { SetCurrentProcessExplicitAppUserModelID(SingleInstance.AppId); } catch { }
 
         StartupOptions o = ParseArgs(argv);

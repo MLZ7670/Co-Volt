@@ -375,13 +375,28 @@ internal static class InstallerUtil
         try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
+    /// <summary>是否有 Co-Volt 主程序（含托盘后台进程）在运行。</summary>
+    public static bool IsAppRunning()
+    {
+        try
+        {
+            var procs = Process.GetProcessesByName("Co-Volt");
+            bool any = procs.Length > 0;
+            foreach (var p in procs) { try { p.Dispose(); } catch { } }
+            return any;
+        }
+        catch { return false; }
+    }
+
     public static void CloseRunningApp()
     {
         try
         {
             foreach (var p in Process.GetProcessesByName("Co-Volt"))
             {
-                try { p.Kill(); p.WaitForExit(3000); } catch { }
+                try { p.Kill(); p.WaitForExit(3000); }
+                catch { }
+                finally { try { p.Dispose(); } catch { } }
             }
         }
         catch { }

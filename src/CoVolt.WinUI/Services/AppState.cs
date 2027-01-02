@@ -538,7 +538,7 @@ public sealed partial class AppState
 
     private int? _minStateBeforeLock;
 
-    /// <summary>恢复锁频前的电源计划“最小处理器状态”，与 Python 版退出语义一致。</summary>
+    /// <summary>恢复定频前的电源计划“最小处理器状态”，与 Python 版退出语义一致。</summary>
     public void RestorePowerPlan()
     {
         if (_minStateBeforeLock is int value)
@@ -637,7 +637,7 @@ public sealed partial class AppState
                 if (eH > 0) eValue = Math.Min(eValue, eH);
             }
             var (failed, wrote) = MsrAccess.WriteHwpLock(Backend, pValue, eValue, pIdx, eIdx);
-            if (wrote) parts.Add(failed.Count == 0 ? $"HWP 锁频 P={pValue} E={eValue}" : $"HWP 锁频失败核: {string.Join(",", failed)}");
+            if (wrote) parts.Add(failed.Count == 0 ? $"HWP 定频 P={pValue} E={eValue}" : $"HWP 定频失败核: {string.Join(",", failed)}");
         }
         if (epbOk && Config.HasKey("HWP", "epb"))
         {
