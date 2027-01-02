@@ -159,7 +159,6 @@ public sealed class PowerPage : PageBase
     private readonly TextBlock _hwpStatus = Ui.Muted("");
     private readonly ToggleSwitch _noHwp = Ui.Toggle("不控制 HWP", false, _ => { });
     private bool? _c1eBeforeLock, _eistBeforeLock;
-    private int? _minStateBeforeLock;
     private int _autoReadTries, _autoReadStreak;
     private (int Min, int Max)? _autoReadPrev;
 
@@ -914,7 +913,7 @@ public sealed class PowerPage : PageBase
                 _lastLockPlanTick = now;
                 try
                 {
-                    if (CoVolt.Core.Hardware.PowerPlan.GetMinState() != 100) CoVolt.Core.Hardware.PowerPlan.SetMinState(100);
+                    State.SetLockPlanMinState();
                 }
                 catch { }
             }
@@ -1694,7 +1693,6 @@ public sealed class PowerPage : PageBase
         {
             _c1eBeforeLock = _c1e.IsOn;
             _eistBeforeLock = _speedStep.IsOn;
-            try { _minStateBeforeLock ??= CoVolt.Core.Hardware.PowerPlan.GetMinState(); } catch { }
             _hwpEn.IsOn = true;
             _keepEpp.IsOn = true;
             _keepHwp.IsOn = true;
@@ -1750,7 +1748,7 @@ public sealed class PowerPage : PageBase
             {
                 try
                 {
-                    bool planOk = CoVolt.Core.Hardware.PowerPlan.SetMinState(100);
+                    bool planOk = State.SetLockPlanMinState();
                     // 先确保 HWP 真正启用（0x770 bit0），否则 HWP_REQUEST 写了也不生效
                     MsrAccess.SetHwpEnabled(b, true);
                     // 只钉下限（min=全核睿频档），max/desired 不动：轻载保底全核睿频，向上睿频不受影响

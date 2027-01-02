@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using CoVolt.Core;
 using CoVolt.Core.Config;
@@ -536,17 +536,33 @@ public sealed partial class AppState
         return parts.Count == 0 ? "" : string.Join("；", parts);
     }
 
-    private int? _minStateBeforeLock;
+    /// <summary>
+    /// 定频锁电源计划：首次把“最小处理器状态”钉到 100% 之前，先把当前真实值持久化备份到
+    /// 配置 [HWP] plan_min_backup（内存快照跨会话必丢：上次会话钉了 100 未恢复时，本次读到 100 会误当成原值）。
+    /// </summary>
+    public bool SetLockPlanMinState()
+    {
+        int? cur = null;
+        try { cur = PowerPlan.GetMinState(); } catch { }
+        if (cur is int value && value < 100)
+        {
+            int existing = Config.GetInt("HWP", "plan_min_backup", -1);
+            if (existing < 0 || existing > value) Config.Set("HWP", "plan_min_backup", value);
+        }
+        return PowerPlan.SetMinState(100);
+    }
 
-    /// <summary>恢复定频前的电源计划“最小处理器状态”，与 Python 版退出语义一致。</summary>
+    /// <summary>恢复定频前的电源计划“最小处理器状态”（备份在配置里，跨会话有效），与 Python 版退出语义一致。</summary>
     public void RestorePowerPlan()
     {
-        if (_minStateBeforeLock is int value)
-        {
-            PowerPlan.SetMinState(value);
-            AppLog.Write($"power plan min state restored={value}");
-            _minStateBeforeLock = null;
-        }
+        int backup = Config.GetInt("HWP", "plan_min_backup", -1);
+        if (backup < 0) return;
+        int? cur = null;
+        try { cur = PowerPlan.GetMinState(); } catch { }
+        // 只有当前仍是 100%（即仍是我们钉上去的值）才回写备份；期间被用户/系统改过就不再覆盖，只清掉备份
+        if (cur is null || cur.Value == 100) PowerPlan.SetMinState(backup);
+        Config.Set("HWP", "plan_min_backup", -1);
+        AppLog.Write($"power plan min state restored={backup} (was={cur?.ToString() ?? "?"})");
     }
 
     public string ApplySwitchesFromConfig()
@@ -646,9 +662,7 @@ public sealed partial class AppState
         }
         if (hwpOk && Config.GetBool("HWP", "lock_plan", false))
         {
-            int? before = PowerPlan.GetMinState();
-            if (_minStateBeforeLock is null && before is not null && before.Value < 100) _minStateBeforeLock = before;
-            parts.Add(PowerPlan.SetMinState(100) ? "电源计划最小状态=100%" : "电源计划设置失败");
+            parts.Add(SetLockPlanMinState() ? "电源计划最小状态=100%" : "电源计划设置失败");
         }
         if (swOk && (Config.HasKey("HWP", "c1e") || Config.HasKey("HWP", "speedstep")))
         {
